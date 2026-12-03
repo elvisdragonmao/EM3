@@ -71,7 +71,6 @@ export function ReleasePanel({ courseId, assignId, data, names }: Props) {
 		);
 
 	const writeNow = async () => {
-		if ((await ask({ title: t("writeNow"), body: t("confirmWriteNow", drafts.length), confirm: t("writeNow") })) !== "ok") return;
 		await run(async () => {
 			const r = await act.writeNow.mutateAsync();
 			return t("writtenN", r.written);

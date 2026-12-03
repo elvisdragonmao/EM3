@@ -31,6 +31,9 @@ export function QuizBuilderPage() {
 	const course = useCourseIndex().byId.get(Number(courseId));
 	const [state, setState] = useState(() => load(courseId));
 	const [pasting, setPasting] = useState(false);
+	// Undo is offered only until the emptied draft is edited, so it never overwrites new work.
+	const [cleared, setCleared] = useState<{ before: typeof state; empty: typeof state } | null>(null);
+	const canUndo = cleared?.empty === state;
 	const [announcement, setAnnouncement] = useState("");
 	const { questions, category } = state;
 	useDocumentTitle(course ? `${t("quizBuilder")} · ${course.name}` : t("quizBuilder"));
@@ -149,9 +152,31 @@ export function QuizBuilderPage() {
 							)}
 						</li>
 					</ol>
-					<button className="btn btn-ghost btn-xs text-error" onClick={() => confirm(t("clearConfirm")) && setState({ category: "", questions: [newQuestion()] })}>
-						{t("clearDraft")}
-					</button>
+					{canUndo ? (
+						<button
+							className="btn btn-ghost btn-xs"
+							onClick={() => {
+								setState(cleared.before);
+								setCleared(null);
+							}}
+						>
+							{tc("undo")}
+						</button>
+					) : (
+						<button
+							className="btn btn-ghost btn-xs text-error"
+							onClick={() => {
+								const empty = { category: "", questions: [newQuestion()] };
+								setCleared({ before: state, empty });
+								setState(empty);
+							}}
+						>
+							{t("clearDraft")}
+						</button>
+					)}
+					<p role="status" className="sr-only">
+						{canUndo ? t("draftCleared") : ""}
+					</p>
 				</aside>
 			</div>
 

@@ -131,9 +131,14 @@ export const usePrefs = create<Prefs & PrefsActions>()(
 	)
 );
 
-export function exportPrefs(): string {
+/** The stored preferences without the store's actions, e.g. to undo a reset with `replaceAll`. */
+export function prefsData(): Prefs {
 	const { set: _s, setCourse: _c, setTimetable: _t, markSeen: _m, setSkip: _k, replaceAll: _r, reset: _x, ...data } = usePrefs.getState();
-	return JSON.stringify({ app: "em3", version: PREFS_VERSION, exportedAt: new Date().toISOString(), prefs: data }, null, "\t");
+	return data;
+}
+
+export function exportPrefs(): string {
+	return JSON.stringify({ app: "em3", version: PREFS_VERSION, exportedAt: new Date().toISOString(), prefs: prefsData() }, null, "\t");
 }
 
 export function importPrefs(json: string) {

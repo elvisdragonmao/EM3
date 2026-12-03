@@ -84,13 +84,7 @@ export const t = defineMessages({
 		ownWork: "這份作業是我自己完成的。",
 		submitted: "繳交完成，E3 已經收到了。",
 		submitFailed: (msg: string) => `繳交失敗：${msg}`,
-		confirmTitle: (name: string) => `確定要繳交「${name}」？`,
-		confirmBody: "E3 上這份作業的檔案會變成下面這些：",
-		tagKeep: "保留",
-		tagAdd: "新增",
-		lateWarning: "已經過了截止時間，這次會被標示為遲交。",
-		notYet: "再想想",
-		confirmSubmit: "確定繳交"
+		lateWarning: "已經過了截止時間，這次會被標示為遲交。"
 	},
 	en: {
 		stateUpcoming: "Not open yet",
@@ -169,13 +163,7 @@ export const t = defineMessages({
 		ownWork: "This is my own work.",
 		submitted: "Submitted. E3 has received it.",
 		submitFailed: (msg: string) => `Submission failed: ${msg}`,
-		confirmTitle: (name: string) => `Submit “${name}”?`,
-		confirmBody: "The files for this assignment on E3 will be:",
-		tagKeep: "Keep",
-		tagAdd: "New",
-		lateWarning: "The deadline has passed, so this will be marked late.",
-		notYet: "Not yet",
-		confirmSubmit: "Submit"
+		lateWarning: "The deadline has passed, so this will be marked late."
 	},
 	ja: {
 		stateUpcoming: "受付前",
@@ -254,13 +242,7 @@ export const t = defineMessages({
 		ownWork: "この課題は自分の力で取り組みました。",
 		submitted: "提出が完了しました。E3 に届いています。",
 		submitFailed: (msg: string) => `提出に失敗しました：${msg}`,
-		confirmTitle: (name: string) => `「${name}」を提出しますか？`,
-		confirmBody: "E3 上のこの課題のファイルは次のようになります：",
-		tagKeep: "保持",
-		tagAdd: "追加",
-		lateWarning: "締切を過ぎているため、遅延提出として記録されます。",
-		notYet: "やめておく",
-		confirmSubmit: "提出する"
+		lateWarning: "締切を過ぎているため、遅延提出として記録されます。"
 	},
 	emoji: {
 		stateUpcoming: "🔒⏳",
@@ -339,12 +321,6 @@ export const t = defineMessages({
 		ownWork: "🙋✍️✅",
 		submitted: "📤✅🎉",
 		submitFailed: (msg: string) => `📤❌ ${msg}`,
-		confirmTitle: (name: string) => `📤 ${name} ❓`,
-		confirmBody: "📄⬇️",
-		tagKeep: "📌",
-		tagAdd: "🆕",
-		lateWarning: "⏰❗🐢",
-		notYet: "🤔",
-		confirmSubmit: "📤✅"
+		lateWarning: "⏰❗🐢"
 	}
 });

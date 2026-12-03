@@ -1,7 +1,8 @@
 import { idbPersister, queryClient } from "@/app/queryClient";
 import { useSession } from "@/features/auth/session";
 import { useSiteInfo } from "@/features/courses/api";
-import { type CalendarSpan, exportPrefs, importPrefs, usePrefs } from "@/features/preferences/store";
+import { type CalendarSpan, exportPrefs, importPrefs, type Prefs, prefsData, usePrefs } from "@/features/preferences/store";
+import { tc } from "@/i18n/common";
 import { isIos, isStandalone, useInstallPrompt } from "@/shared/pwa/install";
 import { Avatar } from "@/shared/ui/Avatar";
 import { PageTitle } from "@/shared/ui/States";
@@ -39,6 +40,7 @@ export function SettingsPage() {
 	const navigate = useNavigate();
 	const fileInput = useRef<HTMLInputElement>(null);
 	const [msg, setMsg] = useState<string | null>(null);
+	const [beforeReset, setBeforeReset] = useState<Prefs | null>(null);
 
 	function download() {
 		const blob = new Blob([exportPrefs()], { type: "application/json" });
@@ -215,10 +217,9 @@ export function SettingsPage() {
 					<button
 						className="btn btn-sm btn-ghost text-error"
 						onClick={() => {
-							if (confirm(t("resetConfirm"))) {
-								prefs.reset();
-								setMsg(t("resetDone"));
-							}
+							setBeforeReset(prefsData());
+							prefs.reset();
+							setMsg(t("resetDone"));
 						}}
 					>
 						<TrashIcon size={16} />
@@ -232,6 +233,18 @@ export function SettingsPage() {
 						</motion.span>
 					)}
 				</p>
+				{beforeReset && msg === t("resetDone") && (
+					<button
+						className="btn btn-xs mt-2"
+						onClick={() => {
+							prefs.replaceAll(beforeReset);
+							setBeforeReset(null);
+							setMsg(t("resetUndone"));
+						}}
+					>
+						{tc("undo")}
+					</button>
+				)}
 				<details className="mt-4 text-sm">
 					<summary className="cursor-pointer text-base-content/65">{t("stored")}</summary>
 					<ul className="mt-2 space-y-1 text-base-content/65">

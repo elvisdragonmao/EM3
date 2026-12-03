@@ -1,6 +1,5 @@
 import { Fact } from "@/features/assignments/AssignmentPage";
 import { useCourseIndex } from "@/features/courses/api";
-import { tc } from "@/i18n/common";
 import { e3Link } from "@/lib/moodle/files";
 import { deadlinePhrase, fullDateTime, hhmm } from "@/lib/time/relative";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
@@ -244,16 +243,15 @@ function PasswordGate({ error, onSubmit }: { error: string | null; onSubmit: (pf
 }
 
 function StartScreen({ quiz, attempts, rules, password, onStarted }: { quiz: Quiz; attempts: QuizAttempt[]; rules: string[]; password: boolean; onStarted: (a: QuizAttempt, pf: Preflight) => void }) {
-	const dialog = useRef<HTMLDialogElement>(null);
 	const id = useId();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const used = attempts.filter(a => a.state !== "abandoned").length;
-	const left = quiz.attempts ? quiz.attempts - used : null;
 	const minutes = quiz.timelimit ? Math.round(quiz.timelimit / 60) : null;
 
 	async function start(e: FormEvent<HTMLFormElement>) {
 		e.preventDefault();
+		if (busy) return;
 		let pf: Preflight = [];
 		if (password) {
 			const p = readPassword(e.currentTarget);
@@ -264,7 +262,6 @@ function StartScreen({ quiz, attempts, rules, password, onStarted }: { quiz: Qui
 		setError(null);
 		try {
 			const a = await startAttemptWith(quiz.id, pf);
-			dialog.current?.close();
 			onStarted(a, pf);
 		} catch (err) {
 			setError(t("startFailed", errText(err)));
@@ -298,51 +295,21 @@ function StartScreen({ quiz, attempts, rules, password, onStarted }: { quiz: Qui
 					</ul>
 				</div>
 			)}
-			<button
-				className="btn btn-primary"
-				onClick={() => {
-					setError(null);
-					dialog.current?.showModal();
-				}}
-			>
-				{t("startButton")}
-			</button>
-
-			<dialog ref={dialog} className="modal modal-bottom sm:modal-middle" aria-labelledby={`${id}-title`}>
-				<form className="modal-box max-w-md" onSubmit={start}>
-					<h2 id={`${id}-title`} className="text-lg font-semibold">
-						{t("startConfirmTitle")}
-					</h2>
-					<ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-base-content/75">
-						<li className={minutes ? "font-medium text-base-content" : undefined}>{t("startTimeLimit", minutes)}</li>
-						{quiz.timeclose > 0 && <li>{t("startCloses", fullDateTime(quiz.timeclose))}</li>}
-						<li>{t("usesAttempt", left !== null ? left - 1 : null)}</li>
-						<li>{t("startAutosave")}</li>
-					</ul>
-					{password && (
-						<div className="mt-4">
-							<PasswordField id={`${id}-pw`} error={error} />
-						</div>
-					)}
-					{!password && (
-						<p role="alert" className={error ? "mt-3 text-sm text-error" : "sr-only"}>
-							{error ?? ""}
-						</p>
-					)}
-					<div className="modal-action">
-						<button type="button" className="btn btn-ghost" onClick={() => dialog.current?.close()}>
-							{tc("cancel")}
-						</button>
-						<button className="btn btn-primary" disabled={busy}>
-							{busy && <span className="loading loading-spinner loading-xs" />}
-							{busy ? t("starting") : t("startButton")}
-						</button>
+			<form onSubmit={start} className="space-y-3">
+				{password ? (
+					<div className="max-w-md">
+						<PasswordField id={`${id}-pw`} error={error} />
 					</div>
-				</form>
-				<form method="dialog" className="modal-backdrop">
-					<button>{tc("close")}</button>
-				</form>
-			</dialog>
+				) : (
+					<p role="alert" className={error ? "text-sm text-error" : "sr-only"}>
+						{error ?? ""}
+					</p>
+				)}
+				<button className="btn btn-primary" disabled={busy}>
+					{busy && <span className="loading loading-spinner loading-xs" />}
+					{busy ? t("starting") : t("startButton")}
+				</button>
+			</form>
 		</section>
 	);
 }
@@ -385,7 +352,6 @@ function AttemptRunner({
 	const queue = useRef<Promise<unknown>>(Promise.resolve());
 	const focusSlot = useRef<number | null>(null);
 	const finishing = useRef(false);
-	const submitDialog = useRef<HTMLDialogElement>(null);
 	const dialogId = useId();
 	dataRef.current = data;
 	flagsRef.current = flags;
@@ -573,7 +539,6 @@ function AttemptRunner({
 				await enqueue(() => processAttempt(id, wsData(fields, slots()), preflight));
 			}
 			await enqueue(() => processAttempt(id, [], preflight, { finish: true }));
-			submitDialog.current?.close();
 			onFinished();
 		} catch (e) {
 			finishing.current = false;
@@ -670,8 +635,9 @@ function AttemptRunner({
 									{t("backToAttempt")}
 								</button>
 							)}
-							<button className="btn btn-primary" disabled={locked} onClick={() => submitDialog.current?.showModal()}>
-								{t("submitAll")}
+							<button className="btn btn-primary" disabled={locked} onClick={() => void finish()}>
+								{busy === "finish" && <span className="loading loading-spinner loading-xs" />}
+								{busy === "finish" ? t("submitting") : t("submitAll")}
 							</button>
 						</div>
 					</section>
@@ -765,30 +731,6 @@ function AttemptRunner({
 					)}
 				</section>
 			</aside>
-
-			<dialog ref={submitDialog} className="modal modal-bottom sm:modal-middle" aria-labelledby={`${dialogId}-submit`}>
-				<div className="modal-box max-w-md">
-					<h2 id={`${dialogId}-submit`} className="text-lg font-semibold">
-						{t("submitTitle")}
-					</h2>
-					<ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-base-content/75">
-						{missing.length > 0 && <li className="font-medium text-base-content">{t("submitUnanswered", missing.length)}</li>}
-						<li>{t("submitFinal")}</li>
-					</ul>
-					<div className="modal-action">
-						<button type="button" className="btn btn-ghost" onClick={() => submitDialog.current?.close()}>
-							{tc("cancel")}
-						</button>
-						<button type="button" className="btn btn-primary" disabled={busy === "finish"} onClick={finish}>
-							{busy === "finish" && <span className="loading loading-spinner loading-xs" />}
-							{busy === "finish" ? t("submitting") : t("submitAll")}
-						</button>
-					</div>
-				</div>
-				<form method="dialog" className="modal-backdrop">
-					<button>{tc("close")}</button>
-				</form>
-			</dialog>
 		</div>
 	);
 }

@@ -4,7 +4,6 @@ import type { Assignment, InlineFile, SubmissionStatus } from "@/lib/moodle/type
 import { CheckCircleIcon, CloudArrowUpIcon, LockIcon, TrashIcon, WarningIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { type DragEvent, useEffect, useId, useRef, useState } from "react";
-import { tc } from "@/i18n/common";
 import { MOD_LABEL, useHotkeys } from "@/shared/keyboard/hotkeys";
 import { type AssignRules, type TaskState, useSubmitAssignment } from "./api";
 import { t } from "./messages";
@@ -13,7 +12,7 @@ type Stage = "preparing" | "uploading" | "saving" | "submitting";
 const stageLabel = (s: Stage) => t(s === "preparing" ? "stagePreparing" : s === "uploading" ? "stageUploading" : s === "saving" ? "stageSaving" : "stageSubmitting");
 
 /**
- * The whole submission flow in one panel: drop files → review → 繳交.
+ * The whole submission flow in one panel: drop files → 繳交.
  * No file picker repositories, no licence fields, no separate edit page.
  */
 export function SubmitPanel({ assignment, status, state, rules, existing }: { assignment: Assignment; status?: SubmissionStatus; state: TaskState; rules: AssignRules; existing: InlineFile[] }) {
@@ -23,7 +22,6 @@ export function SubmitPanel({ assignment, status, state, rules, existing }: { as
 	const [statement, setStatement] = useState(false);
 	const [problems, setProblems] = useState<string[]>([]);
 	const [dragging, setDragging] = useState(false);
-	const [confirming, setConfirming] = useState(false);
 	const [stage, setStage] = useState<{ stage: Stage; p?: number } | null>(null);
 	const [done, setDone] = useState(false);
 	const input = useRef<HTMLInputElement>(null);
@@ -34,9 +32,12 @@ export function SubmitPanel({ assignment, status, state, rules, existing }: { as
 	useEffect(() => setKeep(new Set(existing.map(f => f.fileurl))), [existing]);
 	const readyRef = useRef(false);
 	readyRef.current = false;
+	const runRef = useRef<() => void>(() => {});
+	// Set synchronously so a double click or a held ⌘↵ can't submit twice before the first render.
+	const busy = useRef(false);
 	useHotkeys([
 		{ keys: "u", run: () => input.current?.click() },
-		{ keys: "mod+enter", run: () => readyRef.current && setConfirming(true), inInput: true }
+		{ keys: "mod+enter", run: () => readyRef.current && runRef.current(), inInput: true }
 	]);
 
 	const canEdit = status?.lastattempt?.canedit ?? true;
@@ -71,15 +72,21 @@ export function SubmitPanel({ assignment, status, state, rules, existing }: { as
 	}
 
 	async function run() {
-		setConfirming(false);
+		if (busy.current) return;
+		busy.current = true;
+		setStage({ stage: "preparing" });
 		try {
 			await submit.mutateAsync({ assignment, keep: kept, add: added, text: rules.textEnabled ? text : undefined, acceptStatement: statement, onProgress: (s, p) => setStage({ stage: s, p }) });
 			setAdded([]);
 			setDone(true);
+		} catch {
+			// Shown below from submit.error.
 		} finally {
+			busy.current = false;
 			setStage(null);
 		}
 	}
+	runRef.current = () => void run();
 
 	return (
 		<section className="card-quiet p-4">
@@ -179,6 +186,8 @@ export function SubmitPanel({ assignment, status, state, rules, existing }: { as
 				</label>
 			)}
 
+			{state === "late" && !done && <p className="mt-3 rounded-lg bg-warning/15 px-3 py-2 text-sm">{t("lateWarning")}</p>}
+
 			<AnimatePresence mode="wait">
 				{stage ? (
 					<motion.div key="progress" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-4">
@@ -205,7 +214,7 @@ export function SubmitPanel({ assignment, status, state, rules, existing }: { as
 						{t("submitted")}
 					</motion.div>
 				) : (
-					<motion.button key="submit" type="button" whileTap={{ scale: 0.97 }} className="btn btn-primary mt-4 w-full" disabled={!ready} onClick={() => setConfirming(true)}>
+					<motion.button key="submit" type="button" whileTap={{ scale: 0.97 }} className="btn btn-primary mt-4 w-full" disabled={!ready} onClick={() => void run()}>
 						{existing.length ? t("updateSubmission") : t("submit")}
 						{total > 0 && t("submitFiles", total)}
 						<kbd className="kbd kbd-xs ml-1 hidden border-primary-content/30 bg-transparent text-primary-content/70 lg:inline-flex">{MOD_LABEL}↵</kbd>
@@ -216,74 +225,7 @@ export function SubmitPanel({ assignment, status, state, rules, existing }: { as
 				{stage ? stageLabel(stage.stage) : done ? t("submitted") : ""}
 			</p>
 			<div role="alert">{submit.error && <p className="mt-2 text-xs text-error">{t("submitFailed", submit.error.message)}</p>}</div>
-
-			<ConfirmDialog
-				open={confirming}
-				onCancel={() => setConfirming(false)}
-				onConfirm={run}
-				name={assignment.name}
-				kept={kept.map(f => f.filename)}
-				added={added.map(f => f.name)}
-				late={state === "late"}
-			/>
 		</section>
-	);
-}
-
-function ConfirmDialog({
-	open,
-	onCancel,
-	onConfirm,
-	name,
-	kept,
-	added,
-	late
-}: {
-	open: boolean;
-	onCancel: () => void;
-	onConfirm: () => void;
-	name: string;
-	kept: string[];
-	added: string[];
-	late: boolean;
-}) {
-	const ref = useRef<HTMLDialogElement>(null);
-	const titleId = useId();
-	useEffect(() => {
-		const d = ref.current;
-		if (open && d && !d.open) d.showModal();
-		if (!open && d?.open) d.close();
-	}, [open]);
-	return (
-		<dialog ref={ref} className="modal modal-bottom sm:modal-middle" onClose={onCancel} aria-labelledby={titleId}>
-			<div className="modal-box">
-				<h3 id={titleId} className="text-lg font-semibold">
-					{t("confirmTitle", name)}
-				</h3>
-				<p className="mt-1 text-sm text-base-content/65">{t("confirmBody")}</p>
-				<ul className="mt-3 space-y-1 text-sm">
-					{[...kept.map(n => [n, "keep"] as const), ...added.map(n => [n, "add"] as const)].map(([n, tag]) => (
-						<li key={n + tag} className="flex items-center gap-2">
-							<FileIcon ext={fileExt(n)} size={18} />
-							<span className="min-w-0 grow truncate">{n}</span>
-							<span className={`badge badge-xs badge-soft ${tag === "add" ? "badge-primary" : "badge-ghost"}`}>{tag === "add" ? t("tagAdd") : t("tagKeep")}</span>
-						</li>
-					))}
-				</ul>
-				{late && <p className="mt-3 rounded-lg bg-warning/15 px-3 py-2 text-sm">{t("lateWarning")}</p>}
-				<div className="modal-action">
-					<button type="button" className="btn btn-ghost" onClick={onCancel}>
-						{t("notYet")}
-					</button>
-					<button type="button" className="btn btn-primary" onClick={onConfirm}>
-						{t("confirmSubmit")}
-					</button>
-				</div>
-			</div>
-			<form method="dialog" className="modal-backdrop">
-				<button tabIndex={-1}>{tc("close")}</button>
-			</form>
-		</dialog>
 	);
 }
 
