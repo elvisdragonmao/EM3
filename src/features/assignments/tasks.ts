@@ -3,8 +3,9 @@ import type { ParsedCourse } from "@/features/courses/parse";
 import { usePrefs } from "@/features/preferences/store";
 import { quizState, useQuizAttempts, useQuizzes } from "@/features/quizzes/api";
 import type { Assignment, SubmissionStatus } from "@/lib/moodle/types";
+import { useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { type ListState, taskState, useAssignments, useSubmissionStatuses, withSkip } from "./api";
+import { type ListState, submissionStatusQuery, taskState, useAssignments, useSubmissionStatuses, withSkip } from "./api";
 
 // A "task" is anything with a deadline the student must act on: assignments
 // (with live submission state) and quizzes (by close time and own attempts).
@@ -50,14 +51,19 @@ export function useTasks(courses?: ParsedCourse[]) {
 	const statuses = useSubmissionStatuses((assignments.data ?? []).map(a => a.id));
 	const attempts = useQuizAttempts((quizzes.data ?? []).filter(q => q.visible !== false).map(q => q.id));
 	const skip = usePrefs(s => s.skipSubmit);
+	const qc = useQueryClient();
 
-	const tasks = useMemo(() => {
+	const { tasks, missing } = useMemo(() => {
 		const now = Date.now() / 1000;
 		const out: Task[] = [];
+		// Assignments whose submission status hasn't loaded: their state would read "late" until it does.
+		let missing = 0;
 		for (const a of assignments.data ?? []) {
 			const course = byId.get(a.course);
 			if (!course || a.nosubmissions) continue;
-			const status = statuses.data?.[a.id];
+			// A course page asks for its own batch, but the dashboard's batch already primed each status.
+			const status = statuses.data?.[a.id] ?? qc.getQueryData(submissionStatusQuery(a.id).queryKey);
+			if (!status) missing++;
 			out.push({
 				key: `a${a.id}`,
 				kind: "assign",
@@ -90,13 +96,16 @@ export function useTasks(courses?: ParsedCourse[]) {
 				inClass: isInClass(q.name, q.timeopen, q.timeclose)
 			});
 		}
-		return out.sort((x, y) => (x.due || Infinity) - (y.due || Infinity));
-	}, [assignments.data, quizzes.data, statuses.data, attempts.data, byId, skip]);
+		return { tasks: out.sort((x, y) => (x.due || Infinity) - (y.due || Infinity)), missing };
+	}, [assignments.data, quizzes.data, statuses.data, attempts.data, byId, skip, qc]);
+
+	// isLoading, not isPending: a disabled query (no visible quizzes) stays pending forever.
+	const statusesPending = (statuses.isLoading && missing > 0) || attempts.isLoading;
 
 	return {
 		tasks,
-		isPending: assignments.isPending || quizzes.isPending,
-		statusesPending: (statuses.isPending && !!assignments.data?.length) || (attempts.isPending && !!quizzes.data?.length),
+		isPending: assignments.isPending || quizzes.isPending || statusesPending,
+		statusesPending,
 		error: assignments.error ?? quizzes.error,
 		refetch: () => Promise.all([assignments.refetch(), quizzes.refetch(), statuses.refetch(), attempts.refetch()])
 	};
