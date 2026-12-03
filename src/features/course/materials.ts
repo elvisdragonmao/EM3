@@ -1,6 +1,6 @@
 import { courseContentsQuery } from "@/features/courses/api";
 import { call, callMany } from "@/lib/moodle/client";
-import { safeName } from "@/lib/download";
+import { safeName, saveBlob } from "@/lib/download";
 import { e3Link, fileExt, fileUrl } from "@/lib/moodle/files";
 import type { CourseModule, CourseSection } from "@/lib/moodle/types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -174,6 +174,13 @@ function zipPaths(items: PickedFile[]) {
 		used.add(p);
 		return p;
 	});
+}
+
+/** Saves one file under its own name without a new tab; E3 serves PDFs inline even with forcedownload. */
+export async function saveMaterialFile(f: MaterialFile) {
+	const res = await fetch(fileUrl(f.url, { download: true }));
+	if (!res.ok) throw new Error(`HTTP ${res.status}`);
+	saveBlob(await res.blob(), f.name);
 }
 
 async function fetchFile(f: MaterialFile, signal: AbortSignal) {

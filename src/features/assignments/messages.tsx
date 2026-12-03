@@ -49,6 +49,9 @@ export const t = defineMessages({
 		anyType: "不限檔案類型",
 		description: "說明",
 		feedback: "老師回饋",
+		downloadAll: (n: number) => `全部下載（${n} 個檔案）`,
+		downloadFile: (name: string) => `下載 ${name}`,
+		downloadFailed: (what: string) => `下載失敗：${what}`,
 		gradedAt: (ago: ReactNode) => <>{ago} 評分</>,
 		mySubmission: "我的繳交",
 		lastUpdated: (ago: ReactNode, full: string) => (
@@ -129,6 +132,9 @@ export const t = defineMessages({
 		anyType: "Any file type",
 		description: "Description",
 		feedback: "Feedback",
+		downloadAll: (n: number) => `Download all (${plural(n, "file")})`,
+		downloadFile: (name: string) => `Download ${name}`,
+		downloadFailed: (what: string) => `Download failed: ${what}`,
 		gradedAt: (ago: ReactNode) => <>Graded {ago}</>,
 		mySubmission: "My submission",
 		lastUpdated: (ago: ReactNode, full: string) => (
@@ -208,6 +214,9 @@ export const t = defineMessages({
 		anyType: "ファイル形式の制限なし",
 		description: "説明",
 		feedback: "教員からのフィードバック",
+		downloadAll: (n: number) => `すべてダウンロード（${n} 件）`,
+		downloadFile: (name: string) => `${name} をダウンロード`,
+		downloadFailed: (what: string) => `ダウンロードに失敗しました：${what}`,
 		gradedAt: (ago: ReactNode) => <>{ago} に採点</>,
 		mySubmission: "自分の提出物",
 		lastUpdated: (ago: ReactNode, full: string) => (
@@ -287,6 +296,9 @@ export const t = defineMessages({
 		anyType: "📄♾️",
 		description: "ℹ️",
 		feedback: "🧑‍🏫💬",
+		downloadAll: (n: number) => `⬇️📦 ${n}`,
+		downloadFile: (name: string) => `⬇️ ${name}`,
+		downloadFailed: (what: string) => `⬇️❌ ${what}`,
 		gradedAt: (ago: ReactNode) => <>💯 {ago}</>,
 		mySubmission: "🙋📤",
 		lastUpdated: (ago: ReactNode, full: string) => (

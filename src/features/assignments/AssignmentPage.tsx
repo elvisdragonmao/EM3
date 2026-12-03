@@ -1,6 +1,8 @@
 import { useBack } from "@/shared/hooks/useBack";
 import { FileIcon } from "@/features/course/FileIcon";
 import { openFile } from "@/features/course/FilePreview";
+import { buildMaterialsZip, saveMaterialFile } from "@/features/course/materials";
+import { saveBlob, safeName } from "@/lib/download";
 import { useCourseIndex } from "@/features/courses/api";
 import { cleanHtml, e3Link, fileExt, humanSize } from "@/lib/moodle/files";
 import type { InlineFile } from "@/lib/moodle/types";
@@ -10,9 +12,9 @@ import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { CourseTag } from "@/shared/ui/CourseTag";
 import { ErrorNote, Lines } from "@/shared/ui/States";
 import { Ago } from "@/shared/ui/Time";
-import { ArrowLeftIcon, ArrowSquareOutIcon, ChatTextIcon, ClockIcon, HourglassIcon, LockIcon, PaperclipIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ArrowSquareOutIcon, ChatTextIcon, ClockIcon, DownloadSimpleIcon, HourglassIcon, LockIcon, PaperclipIcon } from "@phosphor-icons/react";
 import { useParams } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { assignRules, submissionFiles, TASK_STATE_LABEL, taskState, useAssignments, useSubmissionStatus, withSkip } from "./api";
 import { t } from "./messages";
 import { SkipToggle, useSkipped } from "./SkipToggle";
@@ -20,24 +22,74 @@ import { SubmitPanel } from "./SubmitPanel";
 
 export const toMaterialFile = (f: InlineFile) => ({ key: f.fileurl, name: f.filename, url: f.fileurl, size: f.filesize, mime: f.mimetype, ext: fileExt(f.filename), time: f.timemodified, path: "/" });
 
-export function FileChips({ files }: { files: InlineFile[] }) {
+/** Files as chips: a click opens or previews, the arrow saves. With `zipName`, several files also get one button that saves them all. */
+export function FileChips({ files, zipName }: { files: InlineFile[]; zipName?: string }) {
+	const [busy, setBusy] = useState<string | null>(null);
+	const [error, setError] = useState<string | null>(null);
+	const items = files.map(toMaterialFile);
+
+	async function save(key: string, job: () => Promise<void>) {
+		if (busy) return;
+		setBusy(key);
+		setError(null);
+		try {
+			await job();
+		} catch (e) {
+			setError(t("downloadFailed", e instanceof Error ? e.message : String(e)));
+		} finally {
+			setBusy(null);
+		}
+	}
+
+	const saveAll = () =>
+		save("all", async () => {
+			const { blob, failed } = await buildMaterialsZip(
+				items.map(file => ({ file })),
+				new AbortController().signal,
+				() => {}
+			);
+			if (failed.length < items.length) saveBlob(blob, `${safeName(zipName ?? "") || "files"}.zip`);
+			if (failed.length) setError(t("downloadFailed", failed.join(", ")));
+		});
+
 	return (
-		<ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-			{files.map(f => {
-				const mf = toMaterialFile(f);
-				return (
-					<li key={f.fileurl}>
-						<button type="button" onClick={() => openFile(mf)} className="flex w-full items-center gap-3 rounded-xl border hairline bg-base-100 px-3 py-2.5 text-left hover:bg-base-content/[0.03]">
+		<div className="space-y-2">
+			{zipName && items.length > 1 && (
+				<button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => void saveAll()}>
+					{busy === "all" ? <span className="loading loading-spinner loading-xs" /> : <DownloadSimpleIcon size={16} />}
+					{t("downloadAll", items.length)}
+				</button>
+			)}
+			<ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+				{items.map(mf => (
+					<li key={mf.key} className="flex items-center rounded-xl border hairline bg-base-100 hover:bg-base-content/[0.03]">
+						<button type="button" onClick={() => openFile(mf)} className="flex min-w-0 grow items-center gap-3 px-3 py-2.5 text-left">
 							<FileIcon ext={mf.ext} size={26} />
 							<span className="min-w-0">
-								<span className="block truncate text-sm font-medium">{f.filename}</span>
-								<span className="text-xs text-base-content/65">{humanSize(f.filesize)}</span>
+								<span className="block truncate text-sm font-medium">{mf.name}</span>
+								<span className="text-xs text-base-content/65">{humanSize(mf.size)}</span>
 							</span>
 						</button>
+						<button
+							type="button"
+							className="btn btn-ghost btn-sm btn-square mr-1.5 shrink-0"
+							disabled={!!busy}
+							onClick={() => void save(mf.key, () => saveMaterialFile(mf))}
+							aria-label={t("downloadFile", mf.name)}
+							title={tc("download")}
+						>
+							{busy === mf.key ? <span className="loading loading-spinner loading-xs" /> : <DownloadSimpleIcon size={17} />}
+						</button>
 					</li>
-				);
-			})}
-		</ul>
+				))}
+			</ul>
+			<p role="status" className="sr-only">
+				{busy ? tc("download") : ""}
+			</p>
+			<p role="alert" className={error ? "text-xs text-error" : "sr-only"}>
+				{error ?? ""}
+			</p>
+		</div>
 	);
 }
 
@@ -119,7 +171,7 @@ export function AssignmentPage() {
 							{a.intro && <div className="prose-e3" dangerouslySetInnerHTML={{ __html: cleanHtml(a.intro) }} />}
 							{introFiles.length > 0 && (
 								<div className="mt-4">
-									<FileChips files={introFiles} />
+									<FileChips files={introFiles} zipName={a.name} />
 								</div>
 							)}
 						</section>
@@ -137,7 +189,7 @@ export function AssignmentPage() {
 							))}
 							{feedbackFiles.length > 0 && (
 								<div className="mt-3">
-									<FileChips files={feedbackFiles} />
+									<FileChips files={feedbackFiles} zipName={`${a.name}-${t("feedback")}`} />
 								</div>
 							)}
 							{st.feedback.gradeddate > 0 && <p className="mt-3 text-xs text-base-content/65">{t("gradedAt", <Ago ts={st.feedback.gradeddate} />)}</p>}
