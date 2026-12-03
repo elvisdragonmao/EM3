@@ -1,6 +1,7 @@
 import { tc } from "@/i18n/common";
 import { downloadUrl } from "@/lib/download";
 import { fileUrl, humanSize } from "@/lib/moodle/files";
+import { serveFile } from "@/lib/servedFile";
 import { ArrowSquareOutIcon, DownloadSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -47,7 +48,7 @@ export function FilePreviewHost() {
 	const id = useId();
 	const open = !!file;
 	const src = file ? fileUrl(file.url) : null;
-	const pdf = usePdf(file?.ext === "pdf" ? src : null);
+	const pdf = usePdf(file?.ext === "pdf" ? src : null, file?.name ?? "");
 	useEffect(() => {
 		if (!open) return;
 		// Behave like a modal: the page behind becomes inert, focus moves in and returns on close.
@@ -106,14 +107,14 @@ export function FilePreviewHost() {
 									{humanSize(file.size)}
 								</p>
 							</div>
-							{(file.ext !== "pdf" || pdf.blobUrl) && (
-								<a className="btn btn-ghost btn-sm" href={file.ext === "pdf" ? pdf.blobUrl! : src!} target="_blank" rel="noreferrer">
+							{(file.ext !== "pdf" || pdf.url) && (
+								<a className="btn btn-ghost btn-sm" href={file.ext === "pdf" ? pdf.url! : src!} target="_blank" rel="noreferrer">
 									<ArrowSquareOutIcon size={16} />
 									<span className="sr-only sm:not-sr-only">{tr("newTab")}</span>
 									<span className="sr-only">{tc("openInNewTab")}</span>
 								</a>
 							)}
-							<a className="btn btn-ghost btn-sm" href={pdf.blobUrl ?? fileUrl(file.url, { download: true })} download={file.name} target="_blank" rel="noreferrer">
+							<a className="btn btn-ghost btn-sm" href={pdf.url ?? fileUrl(file.url, { download: true })} download={file.name} target="_blank" rel="noreferrer">
 								<DownloadSimpleIcon size={16} />
 								<span className="sr-only sm:not-sr-only">{tc("download")}</span>
 							</a>
@@ -148,11 +149,13 @@ function PreviewBody({ file }: { file: MaterialFile }) {
 
 /**
  * E3 serves files with `Content-Security-Policy: default-src 'none'`, which some
- * browsers apply to their PDF viewer inside frames. Loading the bytes into a
- * blob URL sidesteps that and keeps the browser's own viewer.
+ * browsers apply to their PDF viewer inside frames. Loading the bytes and serving
+ * them from EM3's origin sidesteps that and keeps the browser's own viewer. The
+ * service worker serves them at a path ending in the file name, because the viewer
+ * names a saved copy after the URL; a blob: URL, the fallback, saves as a UUID.
  */
-function usePdf(src: string | null) {
-	const [state, setState] = useState<{ src: string; blobUrl?: string; progress?: number; error?: boolean }>();
+function usePdf(src: string | null, name: string) {
+	const [state, setState] = useState<{ src: string; url?: string; progress?: number; error?: boolean }>();
 
 	const current = state?.src === src ? state : undefined;
 
@@ -176,9 +179,11 @@ function usePdf(src: string | null) {
 			}
 			const blob = new Blob(chunks, { type: "application/pdf" });
 			if (!(await blob.slice(0, 1024).text()).includes("%PDF-")) throw new Error("Invalid PDF");
+			const served = await serveFile(blob, name);
 			if (ctrl.signal.aborted) return;
+			if (served) return setState({ src, url: served });
 			url = URL.createObjectURL(blob);
-			setState({ src, blobUrl: url });
+			setState({ src, url });
 		})().catch(() => !ctrl.signal.aborted && setState({ src, error: true }));
 		return () => {
 			ctrl.abort();
@@ -189,12 +194,12 @@ function usePdf(src: string | null) {
 			}
 			setState(undefined);
 		};
-	}, [src]);
+	}, [src, name]);
 
-	return { blobUrl: current?.blobUrl, progress: current?.progress ?? 0, error: current?.error ?? false };
+	return { url: current?.url, progress: current?.progress ?? 0, error: current?.error ?? false };
 }
 
-function PdfFrame({ blobUrl, progress, error, name, download }: ReturnType<typeof usePdf> & { name: string; download: string }) {
+function PdfFrame({ url, progress, error, name, download }: ReturnType<typeof usePdf> & { name: string; download: string }) {
 	if (error)
 		return (
 			<div className="grid size-full place-items-center p-6 text-center text-sm text-base-content/65">
@@ -209,7 +214,7 @@ function PdfFrame({ blobUrl, progress, error, name, download }: ReturnType<typeo
 				</p>
 			</div>
 		);
-	if (!blobUrl)
+	if (!url)
 		return (
 			<div className="grid size-full place-items-center">
 				<div className="w-56 text-center">
@@ -218,5 +223,5 @@ function PdfFrame({ blobUrl, progress, error, name, download }: ReturnType<typeo
 				</div>
 			</div>
 		);
-	return <iframe title={tr("previewOf", name)} src={blobUrl} className="size-full" />;
+	return <iframe title={tr("previewOf", name)} src={url} className="size-full" />;
 }

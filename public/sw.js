@@ -5,12 +5,16 @@
 // - Page loads: network first, falling back to the cached shell when offline.
 // - /assets/*: file names carry a content hash, so cache first.
 // - Everything else (icons, screenshots): serve the cache, refresh it in the background.
+// - __file/<id>/<name>: files the page put in Cache Storage (src/lib/servedFile.ts), so
+//   PDF viewers save them under their real name instead of a blob: UUID.
 
 const SHELL = "em3-shell-v1";
 // The dev server registers `sw.js?dev` only for push; caching would serve stale Vite modules.
 const DEV = new URL(self.location.href).searchParams.has("dev");
 const ASSETS = "em3-assets-v1";
 const MAX_ASSETS = 150;
+const FILES = "em3-files-v1";
+const FILE_PATH = new URL("./__file/", self.registration.scope).pathname;
 
 self.addEventListener("install", event => {
 	event.waitUntil(
@@ -25,7 +29,7 @@ self.addEventListener("activate", event => {
 	event.waitUntil(
 		caches
 			.keys()
-			.then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== ASSETS).map(k => caches.delete(k))))
+			.then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== ASSETS && k !== FILES).map(k => caches.delete(k))))
 			.then(() => self.clients.claim())
 	);
 });
@@ -33,7 +37,15 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
 	const req = event.request;
 	const url = new URL(req.url);
-	if (DEV || req.method !== "GET" || url.origin !== self.location.origin) return;
+	if (req.method !== "GET" || url.origin !== self.location.origin) return;
+
+	// Not a cache of the app, so the dev server gets it too.
+	if (url.pathname.startsWith(FILE_PATH)) {
+		event.respondWith(caches.match(url.href, { cacheName: FILES }).then(hit => hit ?? new Response("Not found", { status: 404 })));
+		return;
+	}
+
+	if (DEV) return;
 
 	if (req.mode === "navigate") {
 		event.respondWith(

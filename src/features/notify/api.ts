@@ -1,5 +1,6 @@
 import { useServer } from "@/features/server/store";
 import { api } from "@/lib/server/api";
+import { serviceWorker } from "@/lib/sw";
 import { isIos, isStandalone } from "@/shared/pwa/install";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -98,15 +99,6 @@ export function pushBlocker(): PushState | null {
 	return null;
 }
 
-async function registration() {
-	const existing = await navigator.serviceWorker.getRegistration();
-	if (existing) return existing;
-	// The production build registers sw.js at startup; the dev server doesn't, so register it here.
-	// `?dev` keeps its caching off, which would otherwise serve stale Vite modules.
-	await navigator.serviceWorker.register(import.meta.env.DEV ? "./sw.js?dev" : "./sw.js");
-	return navigator.serviceWorker.ready;
-}
-
 export async function currentSubscription() {
 	if (!supported()) return null;
 	const reg = await navigator.serviceWorker.getRegistration();
@@ -128,7 +120,7 @@ export async function enablePush(): Promise<PushState> {
 	if (permission !== "granted") return permission === "denied" ? "denied" : "off";
 	const { key } = await api<{ key: string }>("push/key");
 	const serverKey = b64urlBytes(key);
-	const reg = await registration();
+	const reg = await serviceWorker();
 	let sub = await reg.pushManager.getSubscription();
 	// A subscription made with an older VAPID key can't be reused.
 	if (sub && !sameKey(sub.options.applicationServerKey, serverKey)) {
