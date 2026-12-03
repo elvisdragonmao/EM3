@@ -1,6 +1,7 @@
 import { useBack } from "@/shared/hooks/useBack";
 import { Fact, FileChips } from "@/features/assignments/AssignmentPage";
 import { useCourseIndex, useSiteInfo } from "@/features/courses/api";
+import { getLanguage } from "@/i18n";
 import { tc } from "@/i18n/common";
 import { copyWhenReady } from "@/lib/clipboard";
 import { cleanHtml, e3Link } from "@/lib/moodle/files";
@@ -28,7 +29,7 @@ import {
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
 	attemptQuestions,
 	formatGrade,
@@ -153,7 +154,7 @@ export function QuizPage() {
 					{(canAttempt || unfinished) && (
 						<section className="card-quiet p-4">
 							<TakeQuiz quiz={quiz} attempted={attempts.length > 0} unfinished={unfinished} notice={notice} courseId={courseId} cmid={cmid} />
-							<PracticeCopy quiz={quiz} unfinished={unfinished} used={used} courseName={courseName} lang={lang} onLang={setLang} />
+							<PracticeCopy quiz={quiz} unfinished={unfinished} courseName={(getLanguage() === "en" && course?.nameEn) || course?.name || ""} />
 						</section>
 					)}
 					{attempts.length > 0 && (
@@ -448,111 +449,113 @@ function LangPicker({ lang, onLang }: { lang: PromptLang; onLang: (l: PromptLang
 	);
 }
 
+const AI_SITES = {
+	claude: { name: "Claude", home: "https://claude.ai/new", link: (q: string) => `https://claude.ai/new?q=${encodeURIComponent(q)}` },
+	chatgpt: { name: "ChatGPT", home: "https://chatgpt.com/", link: (q: string) => `https://chatgpt.com/?q=${encodeURIComponent(q)}` }
+} as const;
+type AiSite = keyof typeof AI_SITES;
+// Longer links risk a 414 from the sites' front ends; the prompt is pasted from the clipboard instead.
+const MAX_LINK = 8000;
+
 /**
- * For practice quizzes the teacher lets students discuss with AI: copies the
- * questions of the attempt in progress, starting one first if needed (after an
- * explicit confirmation, since that starts the timer and uses an attempt).
+ * Sends the questions of the attempt in progress to Claude or ChatGPT, or copies
+ * them, starting an attempt first if there is none. The prompt is in EM3's language.
  */
-function PracticeCopy({
-	quiz,
-	unfinished,
-	used,
-	courseName,
-	lang,
-	onLang
-}: {
-	quiz: Quiz;
-	unfinished: QuizAttempt | undefined;
-	used: number;
-	courseName: string;
-	lang: PromptLang;
-	onLang: (l: PromptLang) => void;
-}) {
+function PracticeCopy({ quiz, unfinished, courseName }: { quiz: Quiz; unfinished: QuizAttempt | undefined; courseName: string }) {
 	const qc = useQueryClient();
-	const dialog = useRef<HTMLDialogElement>(null);
-	const titleId = useId();
-	const [busy, setBusy] = useState(false);
-	const [done, setDone] = useState<{ attemptId: number; count: number; text: string; copied: boolean } | null>(null);
+	const [busy, setBusy] = useState<AiSite | "copy" | null>(null);
+	const [done, setDone] = useState<{ attemptId: number; count: number; text: string; copied: boolean; site: AiSite | null; url: string; fits: boolean; tabOpened: boolean } | null>(null);
 	const [error, setError] = useState<string | null>(null);
 
-	// Must run inside the click: the clipboard write is queued before any request.
-	function run(start: boolean) {
-		dialog.current?.close();
-		setBusy(true);
+	// Must run inside the click: the clipboard write and the new tab are claimed before any request.
+	function run(site: AiSite | null) {
+		if (busy) return;
+		setBusy(site ?? "copy");
 		setError(null);
+		setDone(null);
+		const lang = getLanguage();
 		let attemptId = unfinished?.id ?? 0;
 		let count = 0;
-		copyWhenReady(async () => {
-			if (start) {
+		const job = copyWhenReady(async () => {
+			if (!unfinished) {
 				attemptId = (await startAttempt(quiz.id)).id;
 				void qc.invalidateQueries({ queryKey: ["quiz-attempts"] });
 			}
 			const questions = (await attemptQuestions(attemptId)).sort((a, b) => a.slot - b.slot).map(q => parseQuestion(q, lang));
 			count = questions.length;
 			return buildStudyPrompt({ mode: "practice", course: courseName, quiz, questions, lang });
-		})
-			.then(r => setDone({ attemptId, count, ...r }))
-			.catch(e => setError(e instanceof Error ? e.message : String(e)))
-			.finally(() => setBusy(false));
+		});
+		// Opened after the requests, the tab would be blocked as a popup.
+		const tab = site ? window.open("", "_blank") : null;
+		if (tab) tab.opener = null;
+		job
+			.then(r => {
+				const link = site ? AI_SITES[site].link(r.text) : "";
+				const fits = link.length <= MAX_LINK;
+				const url = site ? (fits ? link : AI_SITES[site].home) : "";
+				if (tab) tab.location.href = url;
+				setDone({ attemptId, count, ...r, site, url, fits, tabOpened: !!tab });
+			})
+			.catch(e => {
+				tab?.close();
+				setError(e instanceof Error ? e.message : String(e));
+			})
+			.finally(() => setBusy(null));
 	}
 
 	const attemptUrl = done ? e3Link(`/mod/quiz/attempt.php?attempt=${done.attemptId}&cmid=${quiz.coursemodule}`) : "";
-	const left = quiz.attempts ? quiz.attempts - used : null;
+	const ai = done?.site ? AI_SITES[done.site].name : "";
+	const note = !done
+		? ""
+		: done.site && done.fits
+			? t("openedAi", ai, done.count)
+			: !done.copied
+				? t("readNoClipboard", done.count)
+				: done.site
+					? t("pasteInAi", ai, done.count)
+					: t("copiedN", done.count);
 
 	return (
-		<div className="mt-4 border-t hairline pt-4">
-			<button className="btn btn-sm w-full" disabled={busy} onClick={() => (unfinished ? run(false) : dialog.current?.showModal())}>
-				{busy ? <span className="loading loading-spinner loading-xs" /> : <ChatsCircleIcon size={16} />}
-				{unfinished ? t("copyForAi") : t("startAndCopy")}
+		<div className="mt-4 space-y-2 border-t hairline pt-4">
+			{(Object.keys(AI_SITES) as AiSite[]).map(site => (
+				<button key={site} className="btn btn-sm w-full" disabled={!!busy} onClick={() => run(site)}>
+					{busy === site ? <span className="loading loading-spinner loading-xs" /> : <ChatsCircleIcon size={16} />}
+					{unfinished ? t("askAi", AI_SITES[site].name) : t("startAskAi", AI_SITES[site].name)}
+				</button>
+			))}
+			<button className="btn btn-sm w-full" disabled={!!busy} onClick={() => run(null)}>
+				{busy === "copy" ? <span className="loading loading-spinner loading-xs" /> : <CopyIcon size={16} />}
+				{unfinished ? t("copyPracticePrompt") : t("startCopyPrompt")}
 			</button>
-			<p className="mt-1.5 text-xs text-base-content/65">{t("practiceHint")}</p>
-			<div className="mt-1 flex justify-end">
-				<LangPicker lang={lang} onLang={onLang} />
-			</div>
-			<p role="alert" className={error ? "mt-2 text-xs text-error" : "sr-only"}>
+			<p role="alert" className={error ? "text-xs text-error" : "sr-only"}>
 				{error ? t("startError", error) : ""}
 			</p>
 			<p role="status" className="sr-only">
-				{done ? (done.copied ? t("copiedN", done.count) : t("readNoClipboard", done.count)) : ""}
+				{note}
 			</p>
 			{done && (
-				<div className="mt-2 rounded-xl bg-success/10 p-3 text-sm">
+				<div className="rounded-xl bg-success/10 p-3 text-sm">
 					<p className="flex items-center gap-1.5 font-medium">
 						<CheckIcon size={16} />
-						{done.copied ? t("copiedN", done.count) : t("readNoClipboard", done.count)}
+						{note}
 					</p>
-					{!done.copied && <textarea readOnly aria-label={t("promptText")} className="textarea mt-2 h-40 w-full font-mono text-xs" value={done.text} onFocus={e => e.currentTarget.select()} />}
-					<a className="link mt-1 inline-flex items-center gap-1 text-xs" href={attemptUrl} target="_blank" rel="noreferrer">
-						{t("submitOnE3")} <ArrowSquareOutIcon size={12} />
-						<span className="sr-only">{tc("openInNewTab")}</span>
-					</a>
-				</div>
-			)}
-
-			<dialog ref={dialog} className="modal modal-bottom sm:modal-middle" aria-labelledby={titleId}>
-				<div className="modal-box max-w-md">
-					<h2 id={titleId} className="text-lg font-semibold">
-						{t("startTitle")}
-					</h2>
-					<ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-base-content/75">
-						<li>{t("startWillBegin", used + 1, quiz.timelimit ? Math.round(quiz.timelimit / 60) : null)}</li>
-						<li>{t("usesAttempt", left !== null ? left - 1 : null)}</li>
-						<li>{t("noAutoSubmit")}</li>
-						<li className="font-medium text-base-content">{t("checkAllowed")}</li>
-					</ul>
-					<div className="modal-action">
-						<form method="dialog">
-							<button className="btn btn-ghost">{tc("cancel")}</button>
-						</form>
-						<button className="btn btn-primary" onClick={() => run(true)}>
-							{t("startAndCopyShort")}
-						</button>
+					{!done.copied && !(done.site && done.fits) && (
+						<textarea readOnly aria-label={t("promptText")} className="textarea mt-2 h-40 w-full font-mono text-xs" value={done.text} onFocus={e => e.currentTarget.select()} />
+					)}
+					<div className="mt-1 flex flex-wrap gap-x-3">
+						{done.site && !done.tabOpened && (
+							<a className="link inline-flex items-center gap-1 text-xs" href={done.url} target="_blank" rel="noreferrer">
+								{t("openAi", ai)} <ArrowSquareOutIcon size={12} />
+								<span className="sr-only">{tc("openInNewTab")}</span>
+							</a>
+						)}
+						<a className="link inline-flex items-center gap-1 text-xs" href={attemptUrl} target="_blank" rel="noreferrer">
+							{t("submitOnE3")} <ArrowSquareOutIcon size={12} />
+							<span className="sr-only">{tc("openInNewTab")}</span>
+						</a>
 					</div>
 				</div>
-				<form method="dialog" className="modal-backdrop">
-					<button>{tc("close")}</button>
-				</form>
-			</dialog>
+			)}
 		</div>
 	);
 }

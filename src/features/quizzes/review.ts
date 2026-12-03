@@ -170,20 +170,12 @@ const STRINGS: Record<
 		colon: string;
 		verdicts: Record<"correct" | "incorrect" | "partial" | "pending", string>;
 		practiceIntro: (course: string, quiz: string) => string;
-		practiceAsks: string[];
 		current: string;
 		worth: string;
 	}
 > = {
 	"zh-TW": {
-		practiceIntro: (c, q) => `我正在做「${c}」的練習測驗「${q}」。老師允許我們和 AI 討論，之後也要在報告裡說明我們怎麼和 AI 合作練習。請用繁體中文和我一起逐題討論：`,
-		practiceAsks: [
-			"先說明這一題在考什麼觀念。",
-			"給出你認為的正確答案，並一步一步說明理由。",
-			"說明其他選項為什麼不對；如果我已經有選答案，也評論我的選擇。",
-			"如果題目資訊不完整或有爭議（例如有圖片沒附上），請直接指出，不要硬猜。",
-			"等我說「整理紀錄」時，請把這次討論整理成可以放進報告的簡短紀錄：我問了什麼、你怎麼分析、哪些地方我自己判斷後做了不同決定、我學到了什麼。"
-		],
+		practiceIntro: (c, q) => `以下是「${c}」的測驗「${q}」。請用繁體中文逐題作答，每題先給答案，再給計算過程。`,
 		current: "← 我目前選的",
 		worth: "配分",
 		colon: "：",
@@ -210,14 +202,7 @@ const STRINGS: Record<
 		quote: s => `「${s}」`
 	},
 	"zh-CN": {
-		practiceIntro: (c, q) => `我正在做「${c}」的练习测验「${q}」。老师允许我们和 AI 讨论，之后也要在报告里说明我们怎么和 AI 合作练习。请用简体中文和我一起逐题讨论：`,
-		practiceAsks: [
-			"先说明这道题在考什么概念。",
-			"给出你认为的正确答案，并一步一步说明理由。",
-			"说明其他选项为什么不对；如果我已经选了答案，也评论我的选择。",
-			"如果题目信息不完整或有争议（例如有图片没附上），请直接指出，不要硬猜。",
-			"等我说「整理记录」时，请把这次讨论整理成可以放进报告的简短记录：我问了什么、你怎么分析、哪些地方我自己判断后做了不同决定、我学到了什么。"
-		],
+		practiceIntro: (c, q) => `以下是「${c}」的测验「${q}」。请用简体中文逐题作答，每题先给答案，再给计算过程。`,
 		current: "← 我目前选的",
 		worth: "分值",
 		colon: "：",
@@ -244,15 +229,7 @@ const STRINGS: Record<
 		quote: s => `「${s}」`
 	},
 	en: {
-		practiceIntro: (c, q) =>
-			`I'm working on the practice quiz "${q}" in my course "${c}". Our teacher allows discussing it with AI, and we'll later report how we practised together with AI. Please go through it with me question by question, in English:`,
-		practiceAsks: [
-			"Start by explaining which concept the question tests.",
-			"Give the answer you think is correct, with step-by-step reasoning.",
-			"Explain why the other options are wrong; if I've already picked an answer, comment on my choice.",
-			"If a question is missing information or is ambiguous (for example an image that is not included), say so instead of guessing.",
-			'When I say "write up the log", summarise this discussion as a short record I can put in my report: what I asked, how you analysed it, where I decided differently on my own, and what I learned.'
-		],
+		practiceIntro: (c, q) => `Here is the quiz "${q}" from my course "${c}". Answer each question in English: give the answer first, then the working.`,
 		current: "← my current pick",
 		worth: "Worth",
 		colon: ": ",
@@ -279,15 +256,7 @@ const STRINGS: Record<
 		quote: s => `“${s}”`
 	},
 	ja: {
-		practiceIntro: (c, q) =>
-			`「${c}」の練習小テスト「${q}」に取り組んでいます。先生から AI と相談してよいと言われていて、あとで AI とどう協力して練習したかをレポートにまとめます。日本語で一問ずつ一緒に検討してください：`,
-		practiceAsks: [
-			"まず、その問題がどの概念を問うているかを説明してください。",
-			"正解だと思う答えを、理由を順に追って示してください。",
-			"ほかの選択肢がなぜ誤りかも説明し、私がすでに選んでいる場合はその選択にもコメントしてください。",
-			"情報が足りない・曖昧な問題（画像が含まれていないなど）は、推測せずにそう指摘してください。",
-			"私が「記録をまとめて」と言ったら、この相談をレポートに載せられる短い記録にまとめてください：私が何を聞いたか、あなたがどう分析したか、私が自分で判断して違う結論にした点、学んだこと。"
-		],
+		practiceIntro: (c, q) => `「${c}」の小テスト「${q}」です。日本語で一問ずつ、先に答えを、次に計算過程を示してください。`,
 		current: "← 今選んでいる答え",
 		worth: "配点",
 		colon: "：",
@@ -323,8 +292,7 @@ const htmlText = (html: string | undefined, lang: PromptLang) => {
 
 /**
  * "review": a finished attempt, asking for model answers and explanations.
- * "practice": an attempt in progress on a quiz the teacher lets students discuss
- * with AI, asking the AI to work through it together and keep a log for the report.
+ * "practice": an attempt in progress, asking for each answer first and then the working.
  */
 export function buildStudyPrompt({
 	mode = "review",
@@ -343,7 +311,7 @@ export function buildStudyPrompt({
 }) {
 	const s = STRINGS[lang];
 	const practice = mode === "practice";
-	const asks = practice ? s.practiceAsks : s.asks;
+	const asks = practice ? [] : s.asks;
 	const out: string[] = [(practice ? s.practiceIntro : s.intro)(course, quiz.name), "", ...asks.map((a, i) => `${i + 1}. ${a}`), ""];
 	const c = s.colon;
 	if (grade !== null) out.push(`${s.grade}${c}${grade} / ${quiz.grade}`, "");

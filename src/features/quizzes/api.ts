@@ -172,8 +172,8 @@ export async function attemptQuestions(attemptId: number) {
 
 /**
  * Starts a new attempt on E3: the timer (if any) starts and an attempt is used.
- * Only called after the student confirms. The practice copy leaves quizzes with
- * a password to E3, whose error message is shown as is.
+ * The practice buttons leave quizzes with a password to E3, whose error message
+ * is shown as is.
  */
 export async function startAttempt(quizId: number) {
 	return (await call<{ attempt: QuizAttempt }>("mod_quiz_start_attempt", { quizid: quizId })).attempt;
