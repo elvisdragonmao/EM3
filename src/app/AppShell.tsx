@@ -154,7 +154,7 @@ function Sidebar({ onSearch, onHelp }: { onSearch: () => void; onHelp: () => voi
 				))}
 			</nav>
 
-			<div className="flex min-h-28 flex-1 flex-col">
+			<div className="flex min-h-36 flex-1 flex-col">
 				<h2 id="side-courses" className="mb-2 px-3 text-xs font-medium tracking-wide text-base-content/70">
 					{current ? `${current.label}` : t("thisSemester")}
 				</h2>
