@@ -129,7 +129,7 @@ function Sidebar({ onSearch, onHelp }: { onSearch: () => void; onHelp: () => voi
 		.sort((a, b) => Number(b.look.pinned) - Number(a.look.pinned));
 
 	return (
-		<aside aria-label={t("sidebar")} className="sticky top-0 hidden h-dvh flex-col gap-6 border-r hairline bg-base-100/60 px-4 py-6 backdrop-blur-xl lg:flex">
+		<aside aria-label={t("sidebar")} className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto border-r hairline bg-base-100/60 px-4 py-6 backdrop-blur-xl scrollbar-none lg:flex">
 			<Link to="/" className="flex items-center gap-2.5 px-2" aria-label={t("home")}>
 				<Logo size={34} decorative />
 				<span className="text-lg font-semibold tracking-tight">EM3</span>
@@ -154,7 +154,7 @@ function Sidebar({ onSearch, onHelp }: { onSearch: () => void; onHelp: () => voi
 				))}
 			</nav>
 
-			<div className="flex min-h-0 flex-1 flex-col">
+			<div className="flex min-h-28 flex-1 flex-col">
 				<h2 id="side-courses" className="mb-2 px-3 text-xs font-medium tracking-wide text-base-content/70">
 					{current ? `${current.label}` : t("thisSemester")}
 				</h2>
