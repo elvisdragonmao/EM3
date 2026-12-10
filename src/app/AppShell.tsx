@@ -129,7 +129,7 @@ function Sidebar({ onSearch, onHelp }: { onSearch: () => void; onHelp: () => voi
 		.sort((a, b) => Number(b.look.pinned) - Number(a.look.pinned));
 
 	return (
-		<aside aria-label={t("sidebar")} className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto border-r hairline bg-base-100/60 px-4 py-6 backdrop-blur-xl scrollbar-none lg:flex">
+		<aside aria-label={t("sidebar")} className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto border-r hairline bg-base-100/60 px-4 py-6 backdrop-blur-xl lg:flex">
 			<Link to="/" className="flex items-center gap-2.5 px-2" aria-label={t("home")}>
 				<Logo size={34} decorative />
 				<span className="text-lg font-semibold tracking-tight">EM3</span>
@@ -158,7 +158,7 @@ function Sidebar({ onSearch, onHelp }: { onSearch: () => void; onHelp: () => voi
 				<h2 id="side-courses" className="mb-2 px-3 text-xs font-medium tracking-wide text-base-content/70">
 					{current ? `${current.label}` : t("thisSemester")}
 				</h2>
-				<nav aria-labelledby="side-courses" className="-mx-1 flex-1 overflow-y-auto px-1 py-0.5 scrollbar-none">
+				<nav aria-labelledby="side-courses" className="-mx-1 flex-1 overflow-y-auto px-1 py-0.5">
 					{visible.map(({ c, look }) => {
 						const live = moment.now?.courseId === c.id;
 						const active = pathname.startsWith(`/courses/${c.id}`);
