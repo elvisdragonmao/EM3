@@ -1,0 +1,4 @@
+/_analytics/*
+  Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'self' https:; connect-src https:; img-src https: data:; frame-ancestors 'self'; base-uri 'none'
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow

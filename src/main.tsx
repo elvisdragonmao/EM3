@@ -10,6 +10,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import { trackPageview } from "./analytics.ts";
 
 setAuthLostHandler(() => {
 	useSession.getState().signOut();
@@ -17,6 +18,8 @@ setAuthLostHandler(() => {
 	void idbPersister.removeClient();
 	void router.navigate({ to: "/login" });
 });
+
+if (!location.hash || location.hash === "#/welcome") trackPageview("/", "EM3");
 
 createRoot(document.getElementById("root")!).render(
 	<StrictMode>

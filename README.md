@@ -226,3 +226,16 @@ NODE_PATH=$(npm root -g) node scripts/make-brand.mjs
 ## 授權
 
 [Apache License 2.0](LICENSE)。EM3 是非官方專案，與國立陽明交通大學無關。
+
+## 選用網站分析
+
+如需啟用，在正式建置前透過 `.env.production.local` 或部署環境設定以下公開變數。未設定供應商時不會送出網站流量紀錄。
+
+| 變數                        | 用途                                             |
+| --------------------------- | ------------------------------------------------ |
+| `VITE_ANALYTICS_DOMAIN`     | 允許回報瀏覽量的主機名稱，不含通訊協定與連接埠。 |
+| `VITE_ANALYTICS_SCRIPT_URL` | Umami 或其他分析工具的 HTTPS 腳本網址。          |
+| `VITE_UMAMI_WEBSITE_ID`     | Umami 的網站 ID，搭配腳本網址使用。              |
+| `VITE_GA_MEASUREMENT_ID`    | 選填的 Google Analytics 評估 ID，以 `G-` 開頭。  |
+
+分析腳本在隔離的 iframe 內執行，只接收公開頁面瀏覽量。自訂腳本可從框架內的 `window.analyticsPage` 讀取已移除查詢參數與片段的頁面資訊。這些變數會公開在建置結果中，不可放入憑證。
