@@ -88,11 +88,16 @@ export function parseCourse(c: EnrolledCourse): ParsedCourse {
 
 export const kindLabel = (k: CourseKind) => t("kind", k);
 
-/** The semester the calendar says we are in, used when no preference is set. */
-export function latestSemester(courses: ParsedCourse[]): Semester | null {
+function latestSemester(courses: ParsedCourse[]): Semester | null {
 	let best: Semester | null = null;
 	for (const c of courses) if (c.semester && (!best || semesterRank(c.semester) > semesterRank(best))) best = c.semester;
 	return best;
+}
+
+/** E3 can list next semester's enrolments before classes start. */
+export function currentSemester(courses: ParsedCourse[], now = Date.now() / 1000): Semester | null {
+	const started = courses.filter(c => !c.raw.startdate || c.raw.startdate <= now);
+	return latestSemester(started) ?? latestSemester(courses);
 }
 
 export function listSemesters(courses: ParsedCourse[]): Semester[] {

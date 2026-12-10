@@ -3,7 +3,7 @@ import { call } from "@/lib/moodle/client";
 import type { CourseSection, EnrolledCourse, SiteInfo } from "@/lib/moodle/types";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { type ParsedCourse, latestSemester, parseCourse } from "./parse";
+import { currentSemester, type ParsedCourse, parseCourse } from "./parse";
 
 export const siteInfoQuery = queryOptions({
 	queryKey: ["siteinfo"],
@@ -33,7 +33,7 @@ export function useCourseIndex() {
 	return useMemo(() => {
 		const list = data ?? [];
 		const byId = new Map<number, ParsedCourse>(list.map(c => [c.id, c]));
-		const current = latestSemester(list);
+		const current = currentSemester(list);
 		const currentCourses = list.filter(c => c.semester?.code === current?.code);
 		return { ...rest, list, byId, current, currentCourses };
 	}, [data, rest.isPending, rest.error]);
