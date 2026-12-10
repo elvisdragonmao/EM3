@@ -16,7 +16,9 @@ export async function serveFile(blob: Blob, name: string): Promise<string | null
 	if (!("caches" in window) || !("serviceWorker" in navigator)) return null;
 	try {
 		await controlled();
-		const url = new URL(`${PATH}${crypto.randomUUID()}/${encodeURIComponent(name)}`, new URL("./", location.href)).href;
+		// The extended Content-Disposition parameter also requires escaping '()*.
+		const encodedName = encodeURIComponent(name).replace(/['()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+		const url = new URL(`${PATH}${crypto.randomUUID()}/${encodedName}`, new URL("./", location.href)).href;
 		const cache = await caches.open(CACHE);
 		await cache.put(
 			url,
@@ -24,7 +26,7 @@ export async function serveFile(blob: Blob, name: string): Promise<string | null
 				headers: {
 					"content-type": blob.type || "application/octet-stream",
 					"content-length": String(blob.size),
-					"content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(name)}`,
+					"content-disposition": `inline; filename*=UTF-8''${encodedName}`,
 					"x-em3-file": "1"
 				}
 			})

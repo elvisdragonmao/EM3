@@ -48,6 +48,8 @@ export const t = defineMessages({
 
 		// FilePreview
 		newTab: "新分頁",
+		sharePdf: "分享",
+		sharePdfFailed: "無法分享 PDF，請改用下載。",
 		closePreview: "關閉預覽（Esc）",
 		previewOf: (name: string) => `預覽：${name}`,
 		previewFailed: (link: ReactNode) => <>預覽失敗，{link}</>,
@@ -130,6 +132,8 @@ export const t = defineMessages({
 		feedback: "Feedback: ",
 
 		newTab: "New tab",
+		sharePdf: "Share",
+		sharePdfFailed: "Couldn't share the PDF. Try downloading it.",
 		closePreview: "Close preview (Esc)",
 		previewOf: (name: string) => `Preview: ${name}`,
 		previewFailed: (link: ReactNode) => <>Couldn't preview this file. {link}</>,
@@ -215,6 +219,8 @@ export const t = defineMessages({
 		feedback: "フィードバック：",
 
 		newTab: "新しいタブ",
+		sharePdf: "共有",
+		sharePdfFailed: "PDF を共有できませんでした。ダウンロードをお試しください。",
 		closePreview: "プレビューを閉じる（Esc）",
 		previewOf: (name: string) => `プレビュー：${name}`,
 		previewFailed: (link: ReactNode) => <>プレビューできませんでした。{link}</>,
@@ -297,6 +303,8 @@ export const t = defineMessages({
 		feedback: "💬 ",
 
 		newTab: "↗️",
+		sharePdf: "📤",
+		sharePdfFailed: "📤⚠️ → ⬇️",
 		closePreview: "❌",
 		previewOf: (name: string) => `👀 ${name}`,
 		previewFailed: (link: ReactNode) => <>👀💥 {link}</>,

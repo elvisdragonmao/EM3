@@ -1,8 +1,8 @@
 import { tc } from "@/i18n/common";
-import { downloadUrl } from "@/lib/download";
+import { downloadUrl, saveBlob } from "@/lib/download";
 import { fileUrl, humanSize } from "@/lib/moodle/files";
 import { serveFile } from "@/lib/servedFile";
-import { ArrowSquareOutIcon, DownloadSimpleIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, DownloadSimpleIcon, ExportIcon, XIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { create } from "zustand";
@@ -48,7 +48,11 @@ export function FilePreviewHost() {
 	const id = useId();
 	const open = !!file;
 	const src = file ? fileUrl(file.url) : null;
-	const pdf = usePdf(file?.ext === "pdf" ? src : null, file?.name ?? "");
+	const isPdf = file?.ext === "pdf";
+	const { file: pdfFile, ...pdf } = usePdf(isPdf ? src : null, file?.name ?? "");
+	const [failedShareUrl, setFailedShareUrl] = useState<string>();
+	const shareFailed = !!pdf.url && failedShareUrl === pdf.url;
+	const canSharePdf = !!pdfFile && typeof navigator.share === "function" && navigator.canShare?.({ files: [pdfFile] });
 	useEffect(() => {
 		if (!open) return;
 		// Behave like a modal: the page behind becomes inert, focus moves in and returns on close.
@@ -60,7 +64,7 @@ export function FilePreviewHost() {
 			if (e.key === "Escape") close();
 			// Keep Tab inside the panel instead of escaping to the browser chrome.
 			if (e.key !== "Tab" || !panel.current) return;
-			const items = [...panel.current.querySelectorAll<HTMLElement>("a[href], button, iframe, video, audio, [tabindex]:not([tabindex='-1'])")];
+			const items = [...panel.current.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), iframe, video, audio, [tabindex]:not([tabindex='-1'])")];
 			if (!items.length) return;
 			const first = items[0];
 			const last = items[items.length - 1];
@@ -79,6 +83,16 @@ export function FilePreviewHost() {
 			previous?.focus({ preventScroll: true });
 		};
 	}, [open, close]);
+
+	async function sharePdf(pdfFile: File, url: string) {
+		setFailedShareUrl(undefined);
+		try {
+			// The bytes are already loaded, so share runs in the button's user gesture.
+			await navigator.share({ files: [pdfFile] });
+		} catch (error) {
+			if (!(error instanceof DOMException && error.name === "AbortError")) setFailedShareUrl(url);
+		}
+	}
 
 	return (
 		<AnimatePresence>
@@ -107,22 +121,39 @@ export function FilePreviewHost() {
 									{humanSize(file.size)}
 								</p>
 							</div>
-							{(file.ext !== "pdf" || pdf.url) && (
-								<a className="btn btn-ghost btn-sm" href={file.ext === "pdf" ? pdf.url! : src!} target="_blank" rel="noreferrer">
+							{pdfFile && pdf.url && canSharePdf && (
+								<button type="button" className="btn btn-primary btn-soft btn-sm" onClick={() => void sharePdf(pdfFile, pdf.url!)}>
+									<ExportIcon size={16} />
+									{tr("sharePdf")}
+								</button>
+							)}
+							{(!isPdf || pdf.url) && (
+								<a className="btn btn-ghost btn-sm" href={isPdf ? pdf.url! : src!} target="_blank" rel="noreferrer">
 									<ArrowSquareOutIcon size={16} />
 									<span className="sr-only sm:not-sr-only">{tr("newTab")}</span>
 									<span className="sr-only">{tc("openInNewTab")}</span>
 								</a>
 							)}
-							<a className="btn btn-ghost btn-sm" href={pdf.url ?? fileUrl(file.url, { download: true })} download={file.name} target="_blank" rel="noreferrer">
-								<DownloadSimpleIcon size={16} />
-								<span className="sr-only sm:not-sr-only">{tc("download")}</span>
-							</a>
+							{isPdf && !pdf.error ? (
+								<button type="button" className="btn btn-ghost btn-sm" disabled={!pdfFile} onClick={() => pdfFile && saveBlob(pdfFile, pdfFile.name)}>
+									<DownloadSimpleIcon size={16} />
+									<span className="sr-only sm:not-sr-only">{tc("download")}</span>
+								</button>
+							) : (
+								<a className="btn btn-ghost btn-sm" href={fileUrl(file.url, { download: true })} download={file.name} target="_blank" rel="noreferrer">
+									<DownloadSimpleIcon size={16} />
+									<span className="sr-only sm:not-sr-only">{tc("download")}</span>
+									<span className="sr-only">{tc("openInNewTab")}</span>
+								</a>
+							)}
 							<button type="button" ref={closeBtn} className="btn btn-ghost btn-sm btn-square" onClick={close} aria-label={tr("closePreview")} title={tr("closePreview")}>
 								<XIcon size={18} />
 							</button>
 						</header>
-						<div className="min-h-0 grow bg-base-200">{file.ext === "pdf" ? <PdfFrame {...pdf} name={file.name} download={fileUrl(file.url, { download: true })} /> : <PreviewBody file={file} />}</div>
+						<p role="status" className={shareFailed ? "border-b hairline px-4 py-2 text-sm text-base-content/65" : "sr-only"}>
+							{shareFailed && tr("sharePdfFailed")}
+						</p>
+						<div className="min-h-0 grow bg-base-200">{isPdf ? <PdfFrame {...pdf} name={file.name} download={fileUrl(file.url, { download: true })} /> : <PreviewBody file={file} />}</div>
 					</motion.aside>
 				</motion.div>
 			)}
@@ -155,7 +186,7 @@ function PreviewBody({ file }: { file: MaterialFile }) {
  * names a saved copy after the URL; a blob: URL, the fallback, saves as a UUID.
  */
 function usePdf(src: string | null, name: string) {
-	const [state, setState] = useState<{ src: string; url?: string; progress?: number; error?: boolean }>();
+	const [state, setState] = useState<{ src: string; file?: File; url?: string; progress?: number; error?: boolean }>();
 
 	const current = state?.src === src ? state : undefined;
 
@@ -177,13 +208,13 @@ function usePdf(src: string | null, name: string) {
 				got += value.length;
 				if (total) setState({ src, progress: got / total });
 			}
-			const blob = new Blob(chunks, { type: "application/pdf" });
-			if (!(await blob.slice(0, 1024).text()).includes("%PDF-")) throw new Error("Invalid PDF");
-			const served = await serveFile(blob, name);
+			const file = new File(chunks, name, { type: "application/pdf" });
+			if (!(await file.slice(0, 1024).text()).includes("%PDF-")) throw new Error("Invalid PDF");
+			const served = await serveFile(file, file.name);
 			if (ctrl.signal.aborted) return;
-			if (served) return setState({ src, url: served });
-			url = URL.createObjectURL(blob);
-			setState({ src, url });
+			if (served) return setState({ src, file, url: served });
+			url = URL.createObjectURL(file);
+			setState({ src, file, url });
 		})().catch(() => !ctrl.signal.aborted && setState({ src, error: true }));
 		return () => {
 			ctrl.abort();
@@ -196,10 +227,10 @@ function usePdf(src: string | null, name: string) {
 		};
 	}, [src, name]);
 
-	return { url: current?.url, progress: current?.progress ?? 0, error: current?.error ?? false };
+	return { file: current?.file, url: current?.url, progress: current?.progress ?? 0, error: current?.error ?? false };
 }
 
-function PdfFrame({ url, progress, error, name, download }: ReturnType<typeof usePdf> & { name: string; download: string }) {
+function PdfFrame({ url, progress, error, name, download }: Omit<ReturnType<typeof usePdf>, "file"> & { name: string; download: string }) {
 	if (error)
 		return (
 			<div className="grid size-full place-items-center p-6 text-center text-sm text-base-content/65">
