@@ -1,5 +1,6 @@
 export interface Env {
 	ASSETS: Fetcher;
+	SELF: Fetcher;
 	DB: D1Database;
 	/** Base64 of 32 random bytes; encrypts Moodle tokens and webhook URLs at rest. */
 	TOKEN_KEY: string;

@@ -19,8 +19,18 @@ export const isKnownSite = (site: string) => MOODLE_SITES.some(s => s.baseUrl ==
 export async function moodleCall<T>(site: string, token: string, wsfunction: string, params: WsParams = {}): Promise<T> {
 	if (!isKnownSite(site)) throw new MoodleError("unknown site", "unknownsite");
 	const body = encodeParams({ ...params, wstoken: token, wsfunction, moodlewsrestformat: "json" });
-	const res = await fetch(`${site}/webservice/rest/server.php?wsfunction=${wsfunction}`, { method: "POST", body });
-	if (!res.ok) throw new MoodleError(`HTTP ${res.status}`, "http");
+	const start = Date.now();
+	let res: Response;
+	try {
+		res = await fetch(`${site}/webservice/rest/server.php?wsfunction=${wsfunction}`, { method: "POST", body });
+	} catch (err) {
+		console.error("Moodle request failed", { site, wsfunction, elapsedMs: Date.now() - start, status: "network" });
+		throw err;
+	}
+	if (!res.ok) {
+		console.error("Moodle request failed", { site, wsfunction, elapsedMs: Date.now() - start, status: res.status });
+		throw new MoodleError(`HTTP ${res.status}`, "http");
+	}
 	const data = (await res.json()) as unknown;
 	if (typeof data === "object" && data !== null && "errorcode" in data && ("exception" in data || "error" in data)) {
 		const e = data as { errorcode: string; message?: string; error?: string };
