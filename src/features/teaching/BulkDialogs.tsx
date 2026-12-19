@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useCourseIndex } from "@/features/courses/api";
 import { tc } from "@/i18n/common";
 import { saveBlob } from "@/lib/download";
@@ -91,9 +92,11 @@ function DownloadAll({ assignment, participants, grades, sids, onClose }: Sub) {
 			const csv = gradesCsv(participants.map(p => ({ p, sid: sids[p.id], status: statuses[p.id], grade: gradeText(grades[p.id]), comment: "" })));
 			if (!withFiles) {
 				saveBlob(csv, `${fileName}-${sheetText().gradesFile}.csv`);
+				trackAction("grades_export");
 			} else {
 				const zip = await buildSubmissionZip(submitted, sids, statuses, csv, (d, total) => setStage(t("downloadingFiles", d, total)));
 				saveBlob(zip, `${fileName}.zip`);
+				trackAction("submissions_export");
 			}
 			onClose();
 		} catch (e) {
@@ -246,9 +249,11 @@ function CsvImport({ assignment, participants, grades, sids, onClose, holding }:
 				});
 				setRunning({ done: Math.min(plan.ok.length, i + chunk.length), total: plan.ok.length });
 			}
+			trackAction("grades_import");
 			setResult({ ok: true, text: t("updated", plan.ok.length) });
 			void qc.invalidateQueries({ queryKey: ["teach"] });
 		} catch (e) {
+			trackAction("grades_import_error");
 			setResult({ ok: false, text: t("importAborted", e instanceof Error ? e.message : String(e)) });
 		} finally {
 			setRunning(null);
@@ -401,8 +406,10 @@ function FilesUpload({ assignment, participants, grades, sids, onClose }: Sub) {
 				});
 				setRunning({ done: i + 1, total: entries.length });
 			}
+			trackAction("feedback_upload");
 			setResult({ ok: true, text: t("returned", entries.length) });
 		} catch (e) {
+			trackAction("feedback_upload_error");
 			setResult({ ok: false, text: t("uploadAborted", e instanceof Error ? e.message : String(e)) });
 		} finally {
 			setRunning(null);

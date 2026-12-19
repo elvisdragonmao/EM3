@@ -67,6 +67,7 @@ export const t = defineMessages({
 		dataChoice: ["兩個版本，你選。", "本機版的瀏覽器直接呼叫學校的 Moodle，完全不經過 EM3 伺服器。伺服器版為了提醒、同步和助教協作，會把登入憑證加密保存在 EM3 伺服器，隨時可以在設定裡刪除。"],
 		noPassword: ["不存密碼。", "密碼只會送到學校的 Moodle，用來換一組登入憑證；憑證放在這個網站的 cookie，登出就清掉。"],
 		noAutoRead: ["不替你按已讀。", "公告的已讀狀態只記在你的瀏覽器（站內信例外，打開時會像在 E3 一樣標為已讀）；EM3 不會在你按下繳交之前碰你的作業，老師的評分也要按下儲存才會寫入。"],
+		usageStats: ["功能使用統計。", "啟用分析的網站會統計兩種版本的頁面與操作，例如開啟課表或下載教材。EM3 不會傳送帳號、課名、檔名或搜尋內容。可在瀏覽器開啟「不要追蹤」停用。"],
 		openSource: "程式碼全部公開。",
 		openSourceBody: (link: ReactNode) => <>{link}，有疑慮可以自己看，也可以自己架一份。</>,
 		outroTitle: "今天要交什麼？",
@@ -153,6 +154,10 @@ export const t = defineMessages({
 		noAutoRead: [
 			"Nothing gets marked read behind your back.",
 			" Which announcements you've read is kept in your browser only (messages are the exception: opening one marks it read, just like on E3). EM3 won't touch your submission until you press Submit, and teachers' grades are written only when they press Save."
+		],
+		usageStats: [
+			"Usage analytics. ",
+			"When enabled, both versions report pages and actions such as opening the timetable or downloading files. EM3 excludes accounts, course names, filenames and search terms. Enable Do Not Track in your browser to opt out."
 		],
 		openSource: "Fully open source.",
 		openSourceBody: (link: ReactNode) => <> The code is at {link}. If you have doubts, read it yourself, or host your own copy.</>,
@@ -242,6 +247,10 @@ export const t = defineMessages({
 			"勝手に既読にしません。",
 			"お知らせの既読状態はお使いのブラウザ内にのみ記録します（メッセージは例外で、E3 と同じく開くと既読になります）。EM3 が提出データを送信するのは提出ボタンを押したときだけ。教員の評定も保存を押すまで書き込まれません。"
 		],
+		usageStats: [
+			"利用状況の分析。",
+			"分析が有効なサイトでは、どちらの版でも時間割の表示などの操作とページを集計します。アカウント、科目名、ファイル名、検索語は送信しません。ブラウザーの追跡拒否設定で無効にできます。"
+		],
 		openSource: "ソースコードはすべてオープン。",
 		openSourceBody: (link: ReactNode) => <>{link} で全文公開しています。気になる点があれば自分でコードを確認することも、自分でホストすることもできます。</>,
 		outroTitle: "今日の提出物は？",
@@ -301,6 +310,7 @@ export const t = defineMessages({
 		dataChoice: ["📱 / 🖥️", " 📱 → 🎓 · 🖥️ 🔑🔒 → 🔔🔄🤝 · ⚙️🗑️"],
 		noPassword: ["🚫💾🔒", " 🔒 → 🎟️ · 🍪 · 🚪👋 → 🗑️"],
 		noAutoRead: ["🚫👁️✅", " 📢👁️ → 🌐 · ✉️👁️ = ✅ · 📝🙅 → 📤 · 💯🙅 → 💾"],
+		usageStats: ["📊", " 📱➕🖥️ · 📄👆 · 🚫🪪📚📂🔍 · 🌐🛑"],
 		openSource: "📖🔓",
 		openSourceBody: (link: ReactNode) => <> {link} · 🔍 · 🏗️</>,
 		outroTitle: "📍📝❓",

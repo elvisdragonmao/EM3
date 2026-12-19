@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import type { CourseTab } from "@/app/router";
 import { useTimetable } from "@/features/timetable/schedule";
 import { useCourseIndex } from "@/features/courses/api";
@@ -13,9 +14,9 @@ import { ErrorNote, Lines } from "@/shared/ui/States";
 import { ArrowSquareOutIcon, ChalkboardTeacherIcon, ChartBarIcon, FilesIcon, ListChecksIcon, MegaphoneIcon, PaintBrushIcon, ScrollIcon } from "@phosphor-icons/react";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { motion } from "motion/react";
-import { type KeyboardEvent, useState } from "react";
+import { type KeyboardEvent, useEffect, useState } from "react";
 import { useHotkeys } from "@/shared/keyboard/hotkeys";
-import { useIsTeaching } from "@/features/teaching/api";
+import { useTeaching } from "@/features/teaching/api";
 import { TeachTab } from "@/features/teaching/TeachTab";
 import { CourseAnnouncements } from "./CourseAnnouncements";
 import { CourseTasks } from "./CourseTasks";
@@ -44,9 +45,14 @@ export function CoursePage() {
 	const entry = timetable[courseId];
 	const now = useNow();
 	const [editing, setEditing] = useState(false);
-	const teaching = useIsTeaching(Number(courseId));
+	const { teaching: roles, isPending: rolePending } = useTeaching();
+	const teaching = !!roles[Number(courseId)];
 	// Teachers land on 教學 by default; everyone else on 教材.
 	const tab = search.tab ?? (teaching ? "teach" : "materials");
+	const visibleTab = course && look && (!rolePending || search.tab) && (tab !== "teach" || teaching) ? tab : null;
+	useEffect(() => {
+		if (visibleTab) trackAction(`course_${visibleTab}`);
+	}, [courseId, visibleTab]);
 	const tabs = teaching ? [TEACH_TAB, ...TABS] : TABS;
 	const goTab = (key: CourseTab) => navigate({ to: ".", search: { tab: key }, replace: true });
 	const switchTab = (dir: number) => {
@@ -126,7 +132,7 @@ export function CoursePage() {
 					</div>
 					<div className="flex gap-2">
 						{syllabus && (
-							<a className="btn btn-sm btn-ghost" href={syllabus} target="_blank" rel="noreferrer">
+							<a className="btn btn-sm btn-ghost" onClick={() => trackAction("syllabus_open")} href={syllabus} target="_blank" rel="noreferrer">
 								<ScrollIcon size={16} />
 								{tr("syllabus")}
 								<span className="sr-only">{tc("openInNewTab")}</span>

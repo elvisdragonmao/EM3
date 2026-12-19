@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useBack } from "@/shared/hooks/useBack";
 import { useForums } from "@/features/announcements/api";
 import { FileIcon } from "@/features/course/FileIcon";
@@ -67,10 +68,12 @@ export function AnnouncePage() {
 			const options: { name: string; value: string }[] = [{ name: "discussionpinned", value: pinned ? "1" : "0" }];
 			if (files.length) options.push({ name: "attachmentsid", value: String(await uploadToDraft(files)) });
 			const res = await call<{ discussionid: number }>("mod_forum_add_discussion", { forumid: news.id, subject: subject.trim(), message: markdownToHtml(body), options });
+			trackAction("announcement_posted");
 			localStorage.removeItem(DRAFT_KEY(courseId));
 			void qc.invalidateQueries({ queryKey: ["announcements"] });
 			await navigate({ to: "/courses/$courseId/discussion/$discussionId", params: { courseId, discussionId: String(res.discussionid) } });
 		} catch (e) {
+			trackAction("announcement_post_error");
 			setError(e instanceof Error ? e.message : String(e));
 			setConfirm(false);
 		} finally {

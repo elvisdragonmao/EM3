@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { isOpenTask, useTasks } from "@/features/assignments/tasks";
 import { usePrefs } from "@/features/preferences/store";
 import { getLanguage } from "@/i18n";
@@ -69,7 +70,17 @@ export function CoursesPage() {
 			<PageTitle title={t("title")} subtitle={t("subtitle", list.length)}>
 				<label className="input input-sm w-full sm:w-64">
 					<MagnifyingGlassIcon size={15} className="opacity-50" />
-					<input data-search type="search" placeholder={t("searchPlaceholder")} value={q} onChange={e => setQ(e.target.value)} aria-label={t("searchLabel")} />
+					<input
+						data-search
+						type="search"
+						placeholder={t("searchPlaceholder")}
+						value={q}
+						onChange={e => {
+							if (!q.trim() && e.target.value.trim()) trackAction("courses_search");
+							setQ(e.target.value);
+						}}
+						aria-label={t("searchLabel")}
+					/>
 					<kbd className="kbd kbd-xs" aria-hidden>
 						F
 					</kbd>
@@ -87,7 +98,15 @@ export function CoursesPage() {
 			{groups.length > 1 && (
 				<nav aria-label={t("jumpNav")} className="sticky top-[3.25rem] z-20 -mx-4 mb-6 flex gap-1.5 overflow-x-auto bg-base-200/80 px-4 py-2 backdrop-blur-xl scrollbar-none sm:mx-0 sm:px-0 lg:top-0">
 					{groups.map(g => (
-						<button type="button" key={g.id} onClick={() => jump(g.id)} className={`btn btn-sm shrink-0 rounded-full ${g.current ? "btn-neutral" : "btn-ghost border-base-content/10"}`}>
+						<button
+							type="button"
+							key={g.id}
+							onClick={() => {
+								trackAction("semester_jump");
+								jump(g.id);
+							}}
+							className={`btn btn-sm shrink-0 rounded-full ${g.current ? "btn-neutral" : "btn-ghost border-base-content/10"}`}
+						>
 							{g.short}
 							{g.current && <span className="sr-only">{t("currentSr")}</span>}
 							<span className="text-xs opacity-75" aria-hidden>
@@ -173,7 +192,10 @@ function CourseCard({ c, open, showSemester }: { c: ParsedCourse; open: number; 
 				<button
 					type="button"
 					className="btn btn-ghost btn-xs btn-square"
-					onClick={() => setCourse(c.id, { pinned: !look.pinned })}
+					onClick={() => {
+						trackAction(look.pinned ? "course_unpin" : "course_pin");
+						setCourse(c.id, { pinned: !look.pinned });
+					}}
 					aria-label={look.pinned ? t("unpin", look.title) : t("pin", look.title)}
 					title={look.pinned ? t("unpinTip") : t("pinTip")}
 				>
@@ -182,7 +204,10 @@ function CourseCard({ c, open, showSemester }: { c: ParsedCourse; open: number; 
 				<button
 					type="button"
 					className="btn btn-ghost btn-xs btn-square"
-					onClick={() => setCourse(c.id, { hidden: !look.hidden })}
+					onClick={() => {
+						trackAction(look.hidden ? "course_unhide" : "course_hide");
+						setCourse(c.id, { hidden: !look.hidden });
+					}}
 					aria-label={look.hidden ? t("unhide", look.title) : t("hide", look.title)}
 					title={look.hidden ? t("unhideTip") : t("hideTip")}
 				>

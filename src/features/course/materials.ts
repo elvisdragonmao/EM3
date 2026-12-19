@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { courseContentsQuery } from "@/features/courses/api";
 import { call, callMany } from "@/lib/moodle/client";
 import { safeName, saveBlob } from "@/lib/download";
@@ -178,6 +179,7 @@ function zipPaths(items: PickedFile[]) {
 
 /** Saves one file under its own name without a new tab; E3 serves PDFs inline even with forcedownload. */
 export async function saveMaterialFile(f: MaterialFile) {
+	trackAction("file_download");
 	const res = await fetch(fileUrl(f.url, { download: true }));
 	if (!res.ok) throw new Error(`HTTP ${res.status}`);
 	saveBlob(await res.blob(), f.name);
@@ -194,6 +196,7 @@ async function fetchFile(f: MaterialFile, signal: AbortSignal) {
  * streamMaterialsZip where available. A few downloads run at a time to go easy on E3.
  */
 export async function buildMaterialsZip(items: PickedFile[], signal: AbortSignal, onProgress: (p: ZipProgress) => void) {
+	trackAction("zip_download");
 	const paths = zipPaths(items);
 	const tree: Zippable = {};
 	const failed: string[] = [];
@@ -232,6 +235,7 @@ export async function buildMaterialsZip(items: PickedFile[], signal: AbortSignal
  * Resolves to null when the user cancels the save dialog.
  */
 export async function streamMaterialsZip(items: PickedFile[], name: string, signal: AbortSignal, onProgress: (p: ZipProgress) => void) {
+	trackAction("zip_download");
 	let handle: FileSystemFileHandle;
 	try {
 		handle = await (window as unknown as SaveFilePicker).showSaveFilePicker({ suggestedName: name, types: [{ description: "ZIP", accept: { "application/zip": [".zip"] } }] });

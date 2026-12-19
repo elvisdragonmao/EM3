@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { tc } from "@/i18n/common";
 import { downloadUrl, saveBlob } from "@/lib/download";
 import { fileUrl, humanSize } from "@/lib/moodle/files";
@@ -30,6 +31,7 @@ const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
  */
 export function openFile(f: MaterialFile) {
 	const inline = ["pdf", "png", "jpg", "jpeg", "gif", "webp", "mp4", "webm", "mov", "m4v", "mp3", "m4a", "wav"].includes(f.ext);
+	trackAction(!inline ? "file_download" : f.ext === "pdf" ? "pdf_open" : "media_open");
 	if (!inline) {
 		downloadUrl(fileUrl(f.url, { download: true }));
 		return;
@@ -89,8 +91,12 @@ export function FilePreviewHost() {
 		try {
 			// The bytes are already loaded, so share runs in the button's user gesture.
 			await navigator.share({ files: [pdfFile] });
+			trackAction("pdf_share");
 		} catch (error) {
-			if (!(error instanceof DOMException && error.name === "AbortError")) setFailedShareUrl(url);
+			if (!(error instanceof DOMException && error.name === "AbortError")) {
+				trackAction("pdf_share_error");
+				setFailedShareUrl(url);
+			}
 		}
 	}
 
@@ -135,12 +141,22 @@ export function FilePreviewHost() {
 								</a>
 							)}
 							{isPdf && !pdf.error ? (
-								<button type="button" className="btn btn-ghost btn-sm" disabled={!pdfFile} onClick={() => pdfFile && saveBlob(pdfFile, pdfFile.name)}>
+								<button
+									type="button"
+									className="btn btn-ghost btn-sm"
+									disabled={!pdfFile}
+									onClick={() => {
+										if (pdfFile) {
+											trackAction("file_download");
+											saveBlob(pdfFile, pdfFile.name);
+										}
+									}}
+								>
 									<DownloadSimpleIcon size={16} />
 									<span className="sr-only sm:not-sr-only">{tc("download")}</span>
 								</button>
 							) : (
-								<a className="btn btn-ghost btn-sm" href={fileUrl(file.url, { download: true })} download={file.name} target="_blank" rel="noreferrer">
+								<a className="btn btn-ghost btn-sm" href={fileUrl(file.url, { download: true })} onClick={() => trackAction("file_download")} download={file.name} target="_blank" rel="noreferrer">
 									<DownloadSimpleIcon size={16} />
 									<span className="sr-only sm:not-sr-only">{tc("download")}</span>
 									<span className="sr-only">{tc("openInNewTab")}</span>
@@ -212,10 +228,16 @@ function usePdf(src: string | null, name: string) {
 			if (!(await file.slice(0, 1024).text()).includes("%PDF-")) throw new Error("Invalid PDF");
 			const served = await serveFile(file, file.name);
 			if (ctrl.signal.aborted) return;
+			trackAction("pdf_loaded");
 			if (served) return setState({ src, file, url: served });
 			url = URL.createObjectURL(file);
 			setState({ src, file, url });
-		})().catch(() => !ctrl.signal.aborted && setState({ src, error: true }));
+		})().catch(() => {
+			if (!ctrl.signal.aborted) {
+				trackAction("pdf_load_error");
+				setState({ src, error: true });
+			}
+		});
 		return () => {
 			ctrl.abort();
 			if (url) {
@@ -237,7 +259,7 @@ function PdfFrame({ url, progress, error, name, download }: Omit<ReturnType<type
 				<p role="alert">
 					{tr(
 						"previewFailed",
-						<a className="link" href={download} download={name} target="_blank" rel="noreferrer">
+						<a className="link" href={download} onClick={() => trackAction("file_download")} download={name} target="_blank" rel="noreferrer">
 							{tc("download")}
 							<span className="sr-only">{tc("openInNewTab")}</span>
 						</a>

@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { hhmm, md, sameDay } from "@/lib/time/relative";
 import { t } from "./messages";
 import { syncNow, useSyncStatus } from "./sync";
@@ -14,7 +15,14 @@ export function SyncLine() {
 		return (
 			<p className="flex flex-wrap items-center gap-2 text-sm text-error">
 				{t("syncFailed")}
-				<button type="button" className="btn btn-xs" onClick={() => void syncNow()}>
+				<button
+					type="button"
+					className="btn btn-xs"
+					onClick={() => {
+						trackAction("sync_retry");
+						void syncNow();
+					}}
+				>
 					{t("retry")}
 				</button>
 			</p>

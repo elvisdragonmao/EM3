@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useSession } from "@/features/auth/session";
 import { usePrefs } from "@/features/preferences/store";
 import { ALL_THEMES } from "@/features/settings/themes";
@@ -96,12 +97,12 @@ export function LandingPage() {
 	);
 
 	const cta = signedIn ? (
-		<Link to="/" className="btn btn-neutral btn-lg gap-2">
+		<Link onClick={() => trackAction("welcome_dashboard")} to="/" className="btn btn-neutral btn-lg gap-2">
 			{t("openEm3")}
 			<ArrowRightIcon size={18} weight="bold" />
 		</Link>
 	) : (
-		<Link to="/login" className="btn btn-neutral btn-lg gap-2">
+		<Link onClick={() => trackAction("welcome_login")} to="/login" className="btn btn-neutral btn-lg gap-2">
 			{t("signInSchool")}
 			<ArrowRightIcon size={18} weight="bold" />
 		</Link>
@@ -126,7 +127,7 @@ export function LandingPage() {
 								<span className="sr-only sm:not-sr-only">{tu("title")}</span>
 							</Link>
 							<StarButton />
-							<Link to={signedIn ? "/" : "/login"} className="btn btn-neutral btn-sm">
+							<Link onClick={() => trackAction(signedIn ? "welcome_dashboard" : "welcome_login")} to={signedIn ? "/" : "/login"} className="btn btn-neutral btn-sm">
 								{signedIn ? t("openEm3") : t("signIn")}
 							</Link>
 						</nav>
@@ -294,7 +295,10 @@ export function LandingPage() {
 							<motion.div {...reveal} role="group" aria-label={t("themesGroup")} className="mt-10 flex flex-wrap gap-2">
 								<button
 									type="button"
-									onClick={() => setPref("theme", "system")}
+									onClick={() => {
+										trackAction("theme_change");
+										setPref("theme", "system");
+									}}
 									className={`btn btn-sm rounded-full ${theme === "system" ? "btn-neutral" : "border-base-content/15"}`}
 									aria-pressed={theme === "system"}
 								>
@@ -304,7 +308,10 @@ export function LandingPage() {
 									<button
 										type="button"
 										key={th.name}
-										onClick={() => setPref("theme", th.name)}
+										onClick={() => {
+											trackAction("theme_change");
+											setPref("theme", th.name);
+										}}
 										aria-pressed={theme === th.name}
 										className={`flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-sm transition motion-safe:hover:-translate-y-0.5 ${theme === th.name ? "border-base-content" : "border-base-content/15"}`}
 										style={{ backgroundColor: th.swatch[0], color: th.swatch[4] }}
@@ -325,7 +332,7 @@ export function LandingPage() {
 								<Lines lines={t("privacyTitle")} />
 							</motion.h2>
 							<motion.ul {...reveal} className="space-y-6 text-[1.05rem] leading-relaxed text-base-content/70 lg:col-span-8">
-								{(["dataChoice", "noPassword", "noAutoRead"] as const).map(key => {
+								{(["dataChoice", "noPassword", "noAutoRead", "usageStats"] as const).map(key => {
 									const [lead, body] = t(key);
 									return (
 										<li key={key}>

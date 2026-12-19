@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useBack } from "@/shared/hooks/useBack";
 import { FileIcon } from "@/features/course/FileIcon";
 import { openFile } from "@/features/course/FilePreview";
@@ -35,6 +36,7 @@ export function FileChips({ files, zipName }: { files: InlineFile[]; zipName?: s
 		try {
 			await job();
 		} catch (e) {
+			trackAction(key === "all" ? "zip_error" : "file_download_error");
 			setError(t("downloadFailed", e instanceof Error ? e.message : String(e)));
 		} finally {
 			setBusy(null);
@@ -48,6 +50,7 @@ export function FileChips({ files, zipName }: { files: InlineFile[]; zipName?: s
 				new AbortController().signal,
 				() => {}
 			);
+			trackAction(failed.length ? "zip_incomplete" : "zip_ready");
 			if (failed.length < items.length) saveBlob(blob, `${safeName(zipName ?? "") || "files"}.zip`);
 			if (failed.length) setError(t("downloadFailed", failed.join(", ")));
 		});

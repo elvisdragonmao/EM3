@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useSession } from "@/features/auth/session";
 import { getLocale } from "@/i18n";
 import { getToken } from "@/lib/moodle/client";
@@ -28,7 +29,10 @@ export const useServer = create<ServerState>()(
 			status: "off",
 			account: null,
 			error: null,
-			setMode: mode => set({ mode })
+			setMode: mode => {
+				if (mode) trackAction(mode === "server" ? "mode_server" : "mode_local");
+				set({ mode });
+			}
 		}),
 		{ name: "em3:server", version: 1, partialize: s => ({ mode: s.mode }) }
 	)
@@ -47,9 +51,11 @@ export async function linkServer(): Promise<boolean> {
 	useServer.setState({ status: "linking", error: null });
 	try {
 		const account = await api<ServerAccount>("session", { method: "POST", body: { site: baseUrl, token, locale: getLocale() } });
+		trackAction("server_link_success");
 		useServer.setState({ status: "linked", account });
 		return true;
 	} catch (err) {
+		trackAction("server_link_error");
 		useServer.setState({ status: "error", account: null, error: errorText(err) });
 		return false;
 	}
@@ -89,6 +95,7 @@ export async function leaveServer() {
 		// No session means there is nothing on the server to delete for this device.
 		if (!(err instanceof ServerError && err.status === 401)) throw err;
 	}
+	trackAction("mode_local");
 	useServer.setState({ mode: "local", status: "off", account: null, error: null });
 }
 

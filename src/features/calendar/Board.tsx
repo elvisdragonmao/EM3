@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { isDoneState, TASK_STATE_LABEL } from "@/features/assignments/api";
 import type { Task } from "@/features/assignments/tasks";
 import { useTimetable } from "@/features/timetable/schedule";
@@ -88,7 +89,16 @@ export function CalendarBoard({ tasks, compact = false, spanKey = "calendarSpan"
 				<h2 className="mr-auto text-[0.95rem] font-semibold tracking-tight tabular-nums">{title}</h2>
 				<div className="flex items-center rounded-full bg-base-200 p-0.5" role="group" aria-label={t("range")}>
 					{SPANS.map(k => (
-						<button key={k} type="button" aria-pressed={span === k} onClick={() => setPref(spanKey, k)} className="relative rounded-full px-3 py-1 text-xs font-medium">
+						<button
+							key={k}
+							type="button"
+							aria-pressed={span === k}
+							onClick={() => {
+								trackAction(k === "week" ? "calendar_week" : k === "month" ? "calendar_month" : "calendar_two_weeks");
+								setPref(spanKey, k);
+							}}
+							className="relative rounded-full px-3 py-1 text-xs font-medium"
+						>
 							{span === k && <motion.span layoutId="span-pill" className="absolute inset-0 rounded-full bg-base-100 shadow-sm" />}
 							<span className="relative">{t(k)}</span>
 						</button>
@@ -98,7 +108,14 @@ export function CalendarBoard({ tasks, compact = false, spanKey = "calendarSpan"
 					<button type="button" className="btn join-item btn-ghost btn-sm btn-square" onClick={() => go(-1)} aria-label={t("prev")} title={t("prev")}>
 						<CaretLeftIcon size={16} />
 					</button>
-					<button type="button" className="btn join-item btn-ghost btn-sm" onClick={() => go(0)}>
+					<button
+						type="button"
+						className="btn join-item btn-ghost btn-sm"
+						onClick={() => {
+							trackAction("calendar_today");
+							go(0);
+						}}
+					>
 						{t("today")}
 					</button>
 					<button type="button" className="btn join-item btn-ghost btn-sm btn-square" onClick={() => go(1)} aria-label={t("next")} title={t("next")}>
@@ -145,14 +162,20 @@ export function CalendarBoard({ tasks, compact = false, spanKey = "calendarSpan"
 										key={d.toDateString()}
 										type="button"
 										role="gridcell"
-										onClick={() => setPicked(d)}
+										onClick={() => {
+											trackAction("calendar_day");
+											setPicked(d);
+										}}
 										data-cell={`${r}:${c}`}
 										tabIndex={isPicked || (!pickedVisible && i === 0) ? 0 : -1}
 										aria-selected={isPicked}
 										aria-current={isToday ? "date" : undefined}
 										aria-controls={listId}
 										aria-label={`${t("fullDate", d)}${items.length ? t("deadlines", items.length) : ""}${classes.length ? t("classes", classes.length) : ""}`}
-										onFocus={() => setPicked(d)}
+										onFocus={() => {
+											trackAction("calendar_day");
+											setPicked(d);
+										}}
 										className={`group relative flex flex-col gap-1 border-r border-b hairline p-1.5 text-left transition-colors last:border-r-0 sm:p-2 ${narrow ? "min-h-14" : dense ? "min-h-20 sm:min-h-24" : "min-h-36 sm:min-h-44"} ${outside ? "bg-base-200/40 text-base-content/65" : ""} ${isPicked ? "bg-primary/[0.04]" : "hover:bg-base-content/[0.02]"}`}
 									>
 										<div className="flex items-center justify-between">

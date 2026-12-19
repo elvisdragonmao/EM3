@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useSession } from "@/features/auth/session";
 import { useServer } from "@/features/server/store";
 import { Link, useLocation } from "@tanstack/react-router";
@@ -22,6 +23,7 @@ export function WhatsNewDialog() {
 		const d = ref.current;
 		if (open && d && !d.open) {
 			d.showModal();
+			trackAction("release_notes_shown");
 			// Start on the button rather than the first link inside the notes.
 			gotIt.current?.focus({ preventScroll: true });
 		}
@@ -49,7 +51,14 @@ export function WhatsNewDialog() {
 						))}
 					</div>
 					<div className="modal-action mt-6">
-						<Link to="/update" className="btn btn-ghost" onClick={dismiss}>
+						<Link
+							to="/update"
+							className="btn btn-ghost"
+							onClick={() => {
+								trackAction("changelog_open");
+								dismiss();
+							}}
+						>
 							{t("seeAll")}
 						</Link>
 						<button type="button" className="btn btn-primary" onClick={dismiss} ref={gotIt}>

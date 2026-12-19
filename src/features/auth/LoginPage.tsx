@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { usePrefs } from "@/features/preferences/store";
 import { langTag } from "@/i18n";
 import { MoodleError } from "@/lib/moodle/client";
@@ -49,10 +50,13 @@ export function LoginPage() {
 		setBusy(true);
 		setError(null);
 		try {
+			trackAction("login_start");
 			await signIn(baseUrl, username, password, remember);
+			trackAction("login_success");
 			const target = next?.replace(/^#/, "");
 			await navigate({ to: target && target !== "/login" ? target : "/", replace: true });
 		} catch (err) {
+			trackAction("login_error");
 			if (err instanceof MoodleError && err.code === "invalidlogin") setError({ message: t("invalidLogin"), field: "credentials" });
 			else if (err instanceof MoodleUrlError || (err instanceof MoodleError && ["network", "notmoodle", "http"].includes(err.code))) setError({ message: err.message, field: "site" });
 			else setError({ message: err instanceof Error ? err.message : t("signInFailed"), field: null });
@@ -275,6 +279,7 @@ export function LoginPage() {
 								disabled={busy}
 								onClick={() => {
 									try {
+										trackAction("sso_start");
 										startSso(baseUrl, sso.provider, remember, next);
 									} catch {
 										setError({ message: t("ssoStartFailed"), field: null });

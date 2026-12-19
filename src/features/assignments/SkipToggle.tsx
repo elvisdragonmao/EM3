@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { type SkipKind, usePrefs } from "@/features/preferences/store";
 import { ArrowCounterClockwiseIcon, MinusCircleIcon } from "@phosphor-icons/react";
 import { useId } from "react";
@@ -28,7 +29,10 @@ export function SkipToggle({ kind, cmid, compact = false }: { kind: SkipKind; cm
 				type="button"
 				className={`btn btn-sm ${compact ? "" : "w-full"} ${on ? "btn-soft" : "btn-ghost border-base-content/15"}`}
 				aria-describedby={note ? noteId : undefined}
-				onClick={() => setSkip(kind, cmid, !on)}
+				onClick={() => {
+					trackAction(on ? "task_restore" : "task_skip");
+					setSkip(kind, cmid, !on);
+				}}
 			>
 				{on ? <ArrowCounterClockwiseIcon size={15} /> : <MinusCircleIcon size={15} />}
 				{on ? t(text.unmark) : t(text.mark)}

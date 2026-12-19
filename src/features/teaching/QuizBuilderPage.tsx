@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useBack } from "@/shared/hooks/useBack";
 import { useCourseIndex } from "@/features/courses/api";
 import { saveBlob } from "@/lib/download";
@@ -59,6 +60,7 @@ export function QuizBuilderPage() {
 
 	function download() {
 		const xml = toMoodleXml(questions, category);
+		trackAction("quiz_xml_export");
 		saveBlob(new Blob([xml], { type: "application/xml" }), `${course?.raw.shortname ?? courseId}-${category.trim() || t("defaultFileName")}.xml`);
 	}
 
@@ -98,7 +100,13 @@ export function QuizBuilderPage() {
 							<PlusIcon size={16} />
 							{t("addQuestion")}
 						</button>
-						<button className="btn btn-ghost" onClick={() => setPasting(true)}>
+						<button
+							className="btn btn-ghost"
+							onClick={() => {
+								trackAction("quiz_paste_open");
+								setPasting(true);
+							}}
+						>
 							<ClipboardTextIcon size={16} />
 							{t("pasteFromSheet")}
 						</button>

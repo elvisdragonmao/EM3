@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { usePrefs } from "@/features/preferences/store";
 import { ArrowCounterClockwiseIcon, EyeSlashIcon, PushPinIcon } from "@phosphor-icons/react";
 import { tc } from "@/i18n/common";
@@ -67,7 +68,10 @@ export function AppearanceDialog({ course, open, onClose }: { course: ParsedCour
 							<button
 								type="button"
 								key={c}
-								onClick={() => patch({ color: c })}
+								onClick={() => {
+									trackAction("course_color");
+									patch({ color: c });
+								}}
 								className={`size-8 rounded-full transition ${look.color === c ? "scale-110 ring-2 ring-base-content ring-offset-2 ring-offset-base-100" : "hover:scale-110"}`}
 								style={{ backgroundColor: c }}
 								aria-label={t("colorName", i)}
@@ -98,7 +102,10 @@ export function AppearanceDialog({ course, open, onClose }: { course: ParsedCour
 							<button
 								type="button"
 								key={key}
-								onClick={() => patch({ icon: key })}
+								onClick={() => {
+									trackAction("course_icon");
+									patch({ icon: key });
+								}}
 								className={`grid aspect-square place-items-center rounded-lg transition ${look.icon === key ? "" : "hover:bg-base-content/[0.06]"}`}
 								style={look.icon === key ? { backgroundColor: look.color, color: readableOn(look.color) } : undefined}
 								aria-label={t("iconName", key)}
@@ -128,7 +135,10 @@ export function AppearanceDialog({ course, open, onClose }: { course: ParsedCour
 					<button
 						type="button"
 						className="btn btn-ghost"
-						onClick={() => patch({ color: undefined, icon: undefined, nickname: undefined })}
+						onClick={() => {
+							trackAction("appearance_reset");
+							patch({ color: undefined, icon: undefined, nickname: undefined });
+						}}
 						disabled={look.color === defaultColor(course.id) && look.icon === defaultIcon(course) && !raw?.nickname}
 					>
 						<ArrowCounterClockwiseIcon size={16} />

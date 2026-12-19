@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { langTag } from "@/i18n";
 import { tc } from "@/i18n/common";
 import { Ago } from "@/shared/ui/Time";
@@ -55,6 +56,7 @@ export function ReleasePanel({ courseId, assignId, data, names }: Props) {
 			const msg = await fn();
 			setNote(typeof msg === "string" ? msg : ok);
 		} catch (e) {
+			trackAction("grade_release_error");
 			setError(t("actionFailed", e instanceof Error ? e.message : String(e)));
 		}
 	}
@@ -65,6 +67,7 @@ export function ReleasePanel({ courseId, assignId, data, names }: Props) {
 		run(
 			async () => {
 				await act.schedule.mutateAsync(when);
+				trackAction("grades_scheduled");
 				setEditing(false);
 			},
 			t("releaseSet", taipeiTime(when))
@@ -73,6 +76,7 @@ export function ReleasePanel({ courseId, assignId, data, names }: Props) {
 	const writeNow = async () => {
 		await run(async () => {
 			const r = await act.writeNow.mutateAsync();
+			trackAction("grades_released");
 			return t("writtenN", r.written);
 		}, "");
 	};
@@ -200,7 +204,18 @@ export function ReleasePanel({ courseId, assignId, data, names }: Props) {
 						</button>
 					)}
 					{holding && (
-						<button type="button" className="btn btn-sm btn-ghost" disabled={busy} title={t("cancelHint")} onClick={() => void run(() => act.cancel.mutateAsync(), t("releaseCancelled"))}>
+						<button
+							type="button"
+							className="btn btn-sm btn-ghost"
+							disabled={busy}
+							title={t("cancelHint")}
+							onClick={() =>
+								void run(async () => {
+									await act.cancel.mutateAsync();
+									trackAction("grades_schedule_cancelled");
+								}, t("releaseCancelled"))
+							}
+						>
 							{t("cancelRelease")}
 						</button>
 					)}

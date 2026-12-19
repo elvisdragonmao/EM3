@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useBack } from "@/shared/hooks/useBack";
 import { Fact, FileChips } from "@/features/assignments/AssignmentPage";
 import { useCourseIndex, useSiteInfo } from "@/features/courses/api";
@@ -242,7 +243,10 @@ function AttemptRow({ quiz, a, active, onPick }: { quiz: Quiz; a: QuizAttempt; a
 	const reviewable = a.state === "finished";
 	return (
 		<button
-			onClick={onPick}
+			onClick={() => {
+				trackAction("quiz_review_select");
+				onPick();
+			}}
 			disabled={!reviewable}
 			aria-pressed={reviewable ? active : undefined}
 			data-nav
@@ -293,6 +297,7 @@ function AttemptReview({ quiz, attempt, courseName, lang, onLang }: { quiz: Quiz
 	async function copy() {
 		try {
 			await navigator.clipboard.writeText(prompt);
+			trackAction("quiz_review_copy");
 			setCopied("ok");
 		} catch {
 			setCopied("fail");
@@ -470,6 +475,7 @@ function PracticeCopy({ quiz, unfinished, courseName }: { quiz: Quiz; unfinished
 	// Must run inside the click: the clipboard write and the new tab are claimed before any request.
 	function run(site: AiSite | null) {
 		if (busy) return;
+		trackAction(site ? "quiz_practice_ai" : "quiz_practice_copy");
 		setBusy(site ?? "copy");
 		setError(null);
 		setDone(null);

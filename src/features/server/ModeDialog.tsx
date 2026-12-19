@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useSession } from "@/features/auth/session";
 import { CheckIcon, CloudIcon, DeviceMobileIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
@@ -55,7 +56,14 @@ export function ModeDialog() {
 					/>
 				</div>
 				<div className="modal-action mt-4">
-					<button type="button" className="btn btn-ghost btn-sm" onClick={() => setLater(true)}>
+					<button
+						type="button"
+						className="btn btn-ghost btn-sm"
+						onClick={() => {
+							trackAction("mode_later");
+							setLater(true);
+						}}
+					>
 						{t("later")}
 					</button>
 				</div>

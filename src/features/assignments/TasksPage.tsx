@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { TaskGroups } from "@/features/course/CourseTasks";
 import { Empty, ErrorNote, Lines, PageTitle } from "@/shared/ui/States";
 import { ConfettiIcon } from "@phosphor-icons/react";
@@ -16,7 +17,15 @@ export function TasksPage() {
 		<div>
 			<PageTitle title={t("tasksTitle")} subtitle={isPending ? t("tasksSorting") : open.length ? t("tasksLeft", open.length) : t("tasksNone")}>
 				<label className="flex cursor-pointer items-center gap-2 text-sm">
-					<input type="checkbox" className="toggle toggle-sm" checked={showDone} onChange={e => setShowDone(e.target.checked)} />
+					<input
+						type="checkbox"
+						className="toggle toggle-sm"
+						checked={showDone}
+						onChange={e => {
+							trackAction(e.target.checked ? "tasks_show_done" : "tasks_hide_done");
+							setShowDone(e.target.checked);
+						}}
+					/>
 					{t("showDone")}
 				</label>
 			</PageTitle>

@@ -238,4 +238,9 @@ NODE_PATH=$(npm root -g) node scripts/make-brand.mjs
 | `VITE_UMAMI_WEBSITE_ID`     | Umami 的網站 ID，搭配腳本網址使用。              |
 | `VITE_GA_MEASUREMENT_ID`    | 選填的 Google Analytics 評估 ID，以 `G-` 開頭。  |
 
-分析腳本在隔離的 iframe 內執行，只接收公開頁面瀏覽量。自訂腳本可從框架內的 `window.analyticsPage` 讀取已移除查詢參數與片段的頁面資訊。這些變數會公開在建置結果中，不可放入憑證。
+分析腳本在隔離的 iframe 內執行。正式建置啟用分析時，本機版和伺服器版都會統計。瀏覽器開啟「不要追蹤」時不載入分析腳本。這些變數會公開在建置結果中，不可放入憑證。
+
+- Umami 的 Pages 顯示路由切換後的固定分類，例如 /welcome（介紹頁）、/dashboard（登入後首頁）、/course（單門課）及 /assignment（作業詳情）。換一門課會再計一次，變更搜尋條件不計。SSO 僅記錄固定的 /sso 分類，回呼參數與未知路由不回報。完整對照見 [分析事件說明](ANALYTICS.md)。
+- Events 的 course_materials、course_assignments、course_announcements、course_grades、course_teach 表示實際顯示的課程分頁，含預設分頁。search_open 表示開啟全站搜尋。pdf_open、media_open、file_download、zip_download 表示啟動操作，無法確認使用者是否讀完或下載完成。pdf_share 表示分享 API 成功返回。
+- assignment_saved 和 assignment_save_error 記錄作業儲存結果，server_link_error 和 prefs_sync_error 記錄伺服器連線及同步失敗。事件次數包含重試，不能當作人數。
+- EM3 僅傳入固定分類與事件名稱。自訂腳本可讀取 window.analyticsPage。禁止把實際網址、頁面標題、帳號、課程或檔案資料、搜尋文字及錯誤訊息傳給分析工具。

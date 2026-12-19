@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { cleanAuthor } from "@/features/announcements/api";
 import { FileIcon } from "@/features/course/FileIcon";
 import { openFile } from "@/features/course/FilePreview";
@@ -109,7 +110,10 @@ function MailInbox() {
 									<button
 										type="button"
 										aria-current={active ? "page" : undefined}
-										onClick={() => navigate({ to: "/mail", search: { folder: f.key } })}
+										onClick={() => {
+											trackAction("mail_folder");
+											navigate({ to: "/mail", search: { folder: f.key } });
+										}}
 										className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm ${active ? "bg-base-content/[0.07] font-medium" : "text-base-content/65 hover:text-base-content"}`}
 									>
 										<f.icon size={17} weight={active ? "fill" : "regular"} />
@@ -140,6 +144,7 @@ function MailInbox() {
 						className="shrink-0"
 						onSubmit={e => {
 							e.preventDefault();
+							if (draft.trim()) trackAction("mail_search");
 							set({ q: draft.trim() || undefined, page: undefined, m: undefined });
 						}}
 					>
@@ -159,7 +164,15 @@ function MailInbox() {
 							<ul className="divide-y divide-base-content/[0.06] overflow-y-auto overscroll-contain">
 								{messages.map(m => (
 									<li key={m.id}>
-										<MailRow m={m} active={m.id === openId} folder={folder} onOpen={() => set({ m: m.id })} />
+										<MailRow
+											m={m}
+											active={m.id === openId}
+											folder={folder}
+											onOpen={() => {
+												trackAction("mail_open");
+												set({ m: m.id });
+											}}
+										/>
 									</li>
 								))}
 							</ul>
@@ -333,6 +346,7 @@ function Reader({ id, listedUnread, onBack }: { id: number; listedUnread?: boole
 						className="btn btn-ghost btn-sm"
 						onClick={() => {
 							handledOpen.current = true;
+							trackAction("mail_read_toggle");
 							setUnread({ id, unread: !unread });
 						}}
 						disabled={savingReadState}
@@ -340,7 +354,7 @@ function Reader({ id, listedUnread, onBack }: { id: number; listedUnread?: boole
 						<EnvelopeOpenIcon size={16} />
 						{t(unread ? "markRead" : "markUnread")}
 					</button>
-					<a className="btn btn-sm" href={mailE3Url(id)} target="_blank" rel="noreferrer">
+					<a className="btn btn-sm" href={mailE3Url(id)} onClick={() => trackAction("mail_reply_external")} target="_blank" rel="noreferrer">
 						<ArrowBendUpLeftIcon size={16} />
 						{t("reply")}
 						<span className="sr-only">{tc("openInNewTab")}</span>
@@ -387,7 +401,16 @@ function Reader({ id, listedUnread, onBack }: { id: number; listedUnread?: boole
 
 			{m.references.length > 0 && (
 				<div className="mt-6 border-t hairline pt-4">
-					<button type="button" className="text-sm text-base-content/65 hover:text-base-content" onClick={() => setShowThread(v => !v)} aria-expanded={showThread} aria-controls={threadId}>
+					<button
+						type="button"
+						className="text-sm text-base-content/65 hover:text-base-content"
+						onClick={() => {
+							if (!showThread) trackAction("mail_thread");
+							setShowThread(v => !v);
+						}}
+						aria-expanded={showThread}
+						aria-controls={threadId}
+					>
 						{showThread ? t("hideThread", m.references.length) : t("showThread", m.references.length)}
 					</button>
 					{showThread && (

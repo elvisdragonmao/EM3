@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useCourseContents } from "@/features/courses/api";
 import type { ParsedCourse } from "@/features/courses/parse";
 import { useCourseLook } from "@/features/courses/look";
@@ -100,9 +101,26 @@ export function MaterialsTab({ course }: { course: ParsedCourse }) {
 			<div className="flex flex-wrap items-center gap-2">
 				<label className="input input-sm min-w-0 grow sm:max-w-xs">
 					<MagnifyingGlassIcon size={15} className="opacity-50" />
-					<input data-search type="search" placeholder={tr("searchPlaceholder", fileCount)} value={q} onChange={e => setQ(e.target.value)} aria-label={tr("searchLabel")} />
+					<input
+						data-search
+						type="search"
+						placeholder={tr("searchPlaceholder", fileCount)}
+						value={q}
+						onChange={e => {
+							if (!q.trim() && e.target.value.trim()) trackAction("materials_search");
+							setQ(e.target.value);
+						}}
+						aria-label={tr("searchLabel")}
+					/>
 				</label>
-				<button type="button" className="btn btn-sm btn-ghost" onClick={() => setNewestFirst(v => !v)}>
+				<button
+					type="button"
+					className="btn btn-sm btn-ghost"
+					onClick={() => {
+						trackAction("materials_sort");
+						setNewestFirst(v => !v);
+					}}
+				>
 					{newestFirst ? <SortDescendingIcon size={16} /> : <SortAscendingIcon size={16} />}
 					{newestFirst ? tr("newestFirst") : usesSections ? tr("bySection") : tr("teacherOrder")}
 				</button>
@@ -303,14 +321,17 @@ function SelectionBar({
 		try {
 			if (stream) {
 				const res = await streamMaterialsZip(items, name, signal, onProgress);
+				if (!signal.aborted && res) trackAction(res.failed.length ? "zip_incomplete" : "zip_ready");
 				if (!signal.aborted && res?.failed.length) useMaterialDownloads.setState({ result: res });
 			} else {
 				const { blob, failed } = await buildMaterialsZip(items, signal, onProgress);
 				if (signal.aborted) return;
+				trackAction(failed.length ? "zip_incomplete" : "zip_ready");
 				if (failed.length < items.length) saveBlob(blob, name);
 				if (failed.length) useMaterialDownloads.setState({ result: { failed } });
 			}
 		} catch (error) {
+			if (!signal.aborted) trackAction("zip_error");
 			if (!signal.aborted) useMaterialDownloads.setState({ result: { failed: [], error: error instanceof Error ? error.message : String(error) } });
 		} finally {
 			useMaterialDownloads.setState({ job: null });

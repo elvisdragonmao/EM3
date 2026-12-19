@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { tc } from "@/i18n/common";
 import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { type MouseEvent, type ReactNode, useEffect, useId, useRef } from "react";
@@ -27,6 +28,7 @@ export function E3Away({ notice, className, children }: { notice: LeaveNotice; c
 		if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
 		e.preventDefault();
 		useLeave.getState().show(notice);
+		trackAction("e3_prompt");
 	};
 	return (
 		<a href={notice.url} target="_blank" rel="noreferrer" className={className} onClick={onClick} data-nav>
@@ -83,7 +85,17 @@ export function LeaveToE3Host() {
 							<button type="button" className="btn btn-ghost" onClick={() => ref.current?.close()}>
 								{tc("cancel")}
 							</button>
-							<a className="btn btn-primary" href={notice.url} target="_blank" rel="noreferrer" onClick={() => ref.current?.close()} autoFocus>
+							<a
+								className="btn btn-primary"
+								href={notice.url}
+								target="_blank"
+								rel="noreferrer"
+								onClick={() => {
+									trackAction("e3_continue");
+									ref.current?.close();
+								}}
+								autoFocus
+							>
 								{t("leaveGo")}
 								<ArrowSquareOutIcon size={16} />
 								<span className="sr-only">{tc("openInNewTab")}</span>

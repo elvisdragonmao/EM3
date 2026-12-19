@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { FileIcon } from "@/features/course/FileIcon";
 import { openFile } from "@/features/course/FilePreview";
 import { materialsFrom, useManyContents } from "@/features/course/materials";
@@ -34,7 +35,15 @@ export function RecentMaterials({ courses }: { courses: ParsedCourse[] }) {
 					<ul className="grid grid-cols-1 gap-1 xl:grid-cols-2">
 						{files.slice(0, limit).map(({ c, m, f }) => (
 							<li key={f.key}>
-								<button type="button" data-nav onClick={() => openFile(f)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-base-content/[0.04]">
+								<button
+									type="button"
+									data-nav
+									onClick={() => {
+										trackAction("recent_file_open");
+										openFile(f);
+									}}
+									className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-base-content/[0.04]"
+								>
 									<FileIcon ext={f.ext} size={28} />
 									<span className="min-w-0 grow">
 										<span className="block truncate text-sm font-medium" title={f.name}>

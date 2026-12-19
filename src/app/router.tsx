@@ -1,12 +1,31 @@
+import { isStandalone } from "@/shared/pwa/install";
+import { trackAction, trackPageview } from "@/analytics";
+import { useLayoutEffect } from "react";
 import { useSession } from "@/features/auth/session";
-import { createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect } from "@tanstack/react-router";
+import { createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent, useRouterState, Outlet, redirect } from "@tanstack/react-router";
 import type { MailSearch } from "@/features/mail/api";
 import { AppShell } from "./AppShell";
 
 // Hash history keeps every route reloadable on any static host (GitHub Pages,
 // Cloudflare assets, a USB stick) without server-side rewrites.
 
-const rootRoute = createRootRoute({ component: Outlet });
+// Set the page before child effects record actions, including the default course tab.
+// A new course counts as a view even though the route template stays the same.
+let firstPage = true;
+function Root() {
+	const match = useRouterState({ select: state => state.matches.at(-1) });
+	const routeId = match?.status === "success" ? match.routeId : "";
+	useLayoutEffect(() => {
+		trackPageview(routeId);
+		if (firstPage && routeId) {
+			firstPage = false;
+			if (isStandalone()) trackAction("pwa_launch");
+		}
+	}, [routeId, match?.pathname]);
+	return <Outlet />;
+}
+
+const rootRoute = createRootRoute({ component: Root });
 
 const loginRoute = createRoute({
 	getParentRoute: () => rootRoute,

@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useBack } from "@/shared/hooks/useBack";
 import { useAssignments } from "@/features/assignments/api";
 import { t as ta } from "@/features/assignments/messages";
@@ -445,12 +446,14 @@ function StudentPanel({ assignmentId, p, max, onDone, onBack, holding = false, d
 		setSaved(false);
 		try {
 			if (await write()) {
+				trackAction("grading_saved");
 				setSaved(true);
 				setCommentDirty(false);
 				setAddFiles([]);
 				if (next) onDone();
 			}
 		} catch (e) {
+			trackAction("grading_error");
 			setError(e instanceof Error ? e.message : String(e));
 		} finally {
 			setBusy(false);

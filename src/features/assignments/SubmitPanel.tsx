@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { FileIcon } from "@/features/course/FileIcon";
 import { fileExt, humanSize } from "@/lib/moodle/files";
 import type { Assignment, InlineFile, SubmissionStatus } from "@/lib/moodle/types";
@@ -60,6 +61,8 @@ export function SubmitPanel({ assignment, status, state, rules, existing }: { as
 			else if (rules.maxBytes && f.size > rules.maxBytes) errs.push(t("rejectSize", f.name, humanSize(rules.maxBytes)));
 			else ok.push(f);
 		}
+		if (errs.length) trackAction("assignment_file_rejected");
+		if (ok.length) trackAction("assignment_file_added");
 		setProblems(errs);
 		setAdded(prev => [...prev, ...ok.filter(f => !prev.some(p => p.name === f.name && p.size === f.size))]);
 		setDone(false);
@@ -76,10 +79,13 @@ export function SubmitPanel({ assignment, status, state, rules, existing }: { as
 		busy.current = true;
 		setStage({ stage: "preparing" });
 		try {
+			trackAction("assignment_save_start");
 			await submit.mutateAsync({ assignment, keep: kept, add: added, text: rules.textEnabled ? text : undefined, acceptStatement: statement, onProgress: (s, p) => setStage({ stage: s, p }) });
 			setAdded([]);
 			setDone(true);
+			trackAction("assignment_saved");
 		} catch {
+			trackAction("assignment_save_error");
 			// Shown below from submit.error.
 		} finally {
 			busy.current = false;

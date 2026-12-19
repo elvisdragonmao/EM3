@@ -1,3 +1,4 @@
+import { trackAction } from "./analytics";
 import { idbPersister, queryClient } from "@/app/queryClient";
 import { router } from "@/app/router";
 import { I18nRoot } from "@/app/I18nRoot";
@@ -10,16 +11,19 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
-import { trackPageview } from "./analytics.ts";
 
+// Count at most one failure of each kind per load. Never send errors, stacks or URLs.
+if (import.meta.env.PROD) {
+	window.addEventListener("error", () => trackAction("client_error"), { once: true });
+	window.addEventListener("unhandledrejection", () => trackAction("unhandled_rejection"), { once: true });
+}
 setAuthLostHandler(() => {
+	trackAction("session_lost");
 	useSession.getState().signOut();
 	queryClient.clear();
 	void idbPersister.removeClient();
 	void router.navigate({ to: "/login" });
 });
-
-if (!location.hash || location.hash === "#/welcome") trackPageview("/", "EM3");
 
 createRoot(document.getElementById("root")!).render(
 	<StrictMode>

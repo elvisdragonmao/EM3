@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useSyncExternalStore } from "react";
 
 // Chrome and Edge fire `beforeinstallprompt` once, early, possibly before the
@@ -18,6 +19,7 @@ window.addEventListener("beforeinstallprompt", e => {
 	emit();
 });
 window.addEventListener("appinstalled", () => {
+	trackAction("pwa_installed");
 	deferred = null;
 	emit();
 });
@@ -33,8 +35,10 @@ export function useInstallPrompt() {
 	);
 	return prompt
 		? async () => {
+				trackAction("pwa_prompt");
 				await prompt.prompt();
-				await prompt.userChoice;
+				const { outcome } = await prompt.userChoice;
+				trackAction(outcome === "accepted" ? "pwa_accepted" : "pwa_dismissed");
 				deferred = null;
 				emit();
 			}

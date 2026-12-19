@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useCourseIndex } from "@/features/courses/api";
 import { CourseGlyph, courseText, resolveLook } from "@/features/courses/look";
 import type { ParsedCourse } from "@/features/courses/parse";
@@ -115,6 +116,7 @@ export function TimetablePage() {
 		const cell = t("cellLabel", day, period.toUpperCase(), periodTime(period));
 		if (owner !== undefined) {
 			const e = timetable[owner];
+			trackAction("timetable_remove_slot");
 			setTimetable(owner, { ...e, slots: e.slots.filter(s => !(s.day === day && periodByCode(s.period) && overlaps(s.period, period))) });
 			if (owner === brush) {
 				setStatus(t("cleared", cell));
@@ -122,6 +124,7 @@ export function TimetablePage() {
 			}
 		}
 		const e = timetable[brush] ?? { slots: [] };
+		trackAction("timetable_add_slot");
 		setTimetable(brush, { ...e, slots: [...e.slots, { day, period }] });
 		const course = currentCourses.find(c => c.id === brush);
 		setStatus(t("assigned", cell, course ? resolveLook(course, looks[course.id]).title : ""));
@@ -326,9 +329,12 @@ function SyllabusFill({ local }: { local: boolean }) {
 		setDone("");
 		setError("");
 		try {
+			trackAction("timetable_import_start");
 			const r = await fill();
+			trackAction(r.kind !== "nothingBlank" && r.filled ? "timetable_import_filled" : "timetable_import_empty");
 			setDone(r.kind === "nothingBlank" ? t("nothingBlank") : r.filled ? t("fetched", r.filled, r.missing) : t("fetchedNone"));
 		} catch (err) {
+			trackAction("timetable_import_error");
 			setError(t("fetchFailed", err instanceof Error ? err.message : String(err)));
 		} finally {
 			setBusy(false);
@@ -383,6 +389,7 @@ function CourseScheduleRow({
 
 	function commit() {
 		if (draft === null) return;
+		trackAction("timetable_edit_code");
 		const parsed = parseScheduleCode(draft);
 		// Where times are filled in, an empty input keeps an empty entry, which hides that time; the reset button brings it back.
 		setTimetable(course.id, parsed.slots.length || source ? { ...parsed, room: parsed.room ?? (school?.fromMoodle ? entry?.room : undefined) } : null);
@@ -428,7 +435,10 @@ function CourseScheduleRow({
 			<button
 				type="button"
 				className={`btn btn-ghost btn-xs btn-square ${manual ? "" : "invisible"}`}
-				onClick={() => setTimetable(course.id, null)}
+				onClick={() => {
+					trackAction("timetable_reset");
+					setTimetable(course.id, null);
+				}}
 				aria-label={source ? t("clearCustom", look.title) : t("clear", look.title)}
 				title={source === "moodle" ? t("clearCustomTitle") : source === "syllabus" ? t("clearSyllabusTitle") : t("clearTitle")}
 				tabIndex={manual ? 0 : -1}

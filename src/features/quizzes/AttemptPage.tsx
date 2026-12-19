@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { Fact } from "@/features/assignments/AssignmentPage";
 import { useCourseIndex } from "@/features/courses/api";
 import { e3Link } from "@/lib/moodle/files";
@@ -262,8 +263,10 @@ function StartScreen({ quiz, attempts, rules, password, onStarted }: { quiz: Qui
 		setError(null);
 		try {
 			const a = await startAttemptWith(quiz.id, pf);
+			trackAction("quiz_started");
 			onStarted(a, pf);
 		} catch (err) {
+			trackAction("quiz_start_error");
 			setError(t("startFailed", errText(err)));
 		} finally {
 			setBusy(false);
@@ -539,9 +542,11 @@ function AttemptRunner({
 				await enqueue(() => processAttempt(id, wsData(fields, slots()), preflight));
 			}
 			await enqueue(() => processAttempt(id, [], preflight, { finish: true }));
+			trackAction("quiz_finished");
 			onFinished();
 		} catch (e) {
 			finishing.current = false;
+			trackAction("quiz_finish_error");
 			setActionError(t("submitFailed", errText(e)));
 			setBusy(null);
 		}
@@ -565,6 +570,7 @@ function AttemptRunner({
 		} catch (e) {
 			finishing.current = false;
 			setTimeUpNote(false);
+			trackAction("quiz_finish_error");
 			setActionError(t("submitFailed", errText(e)));
 		}
 	}, [collect, enqueue, id, preflight, view, onFinished, showSummary]);

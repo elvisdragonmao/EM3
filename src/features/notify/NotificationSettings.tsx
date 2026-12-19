@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 // Reminder settings for the server version (DESIGN.md, 伺服器版): push, Discord webhook, lead times.
 
 import { BellRingingIcon, BellSlashIcon, DiscordLogoIcon, PaperPlaneTiltIcon } from "@phosphor-icons/react";
@@ -28,7 +29,11 @@ export function NotificationSettings() {
 	if (error) return <p className="text-sm text-error">{t("loadFailed", reason(error))}</p>;
 	if (!data) return <span className="loading loading-sm loading-dots" aria-hidden />;
 
-	const save = (patch: Parameters<typeof update.save>[0]) => void update.save(patch).catch(() => {});
+	const save = (patch: Parameters<typeof update.save>[0]) =>
+		void update.save(patch).then(
+			() => trackAction(patch.enabled === undefined ? "reminder_settings_saved" : patch.enabled ? "reminders_enabled" : "reminders_disabled"),
+			() => trackAction("reminder_save_error")
+		);
 
 	return (
 		<div className="space-y-6">
@@ -148,8 +153,11 @@ function PushDevice({ devices }: { devices: number }) {
 		setBusy(true);
 		setFailure(null);
 		try {
-			setState(await fn());
+			const next = await fn();
+			setState(next);
+			trackAction(next === "on" ? "push_enabled" : next === "off" ? "push_disabled" : "push_blocked");
 		} catch (err) {
+			trackAction("push_error");
 			setFailure(t("pushFailed", reason(err)));
 		} finally {
 			setBusy(false);
@@ -205,6 +213,7 @@ function DiscordWebhook({ settings }: { settings: NotifySettings }) {
 		setInvalid(false);
 		try {
 			await update.save({ discordWebhook: value.trim() });
+			trackAction("discord_connected");
 			setValue("");
 			setEditing(false);
 			setDone(t("discordSaved"));
@@ -217,6 +226,7 @@ function DiscordWebhook({ settings }: { settings: NotifySettings }) {
 		setDone(null);
 		try {
 			await update.save({ discordWebhook: null });
+			trackAction("discord_removed");
 			setEditing(true);
 			setDone(t("discordRemoved"));
 		} catch {
@@ -302,8 +312,10 @@ function TestButton() {
 		setLines(null);
 		try {
 			const [{ results }, mine] = await Promise.all([sendTest(), currentSubscription().catch(() => null)]);
+			trackAction(results.length && results.every(r => r.ok) ? "notification_test_ok" : "notification_test_error");
 			setLines(results.length ? results.map(r => describe(r, mine?.endpoint)) : [{ text: t("testNone"), ok: false }]);
 		} catch (err) {
+			trackAction("notification_test_error");
 			setLines([{ text: t("testFailed", t("test"), reason(err)), ok: false }]);
 		} finally {
 			setBusy(false);

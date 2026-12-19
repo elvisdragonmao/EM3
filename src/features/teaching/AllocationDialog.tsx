@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { tc } from "@/i18n/common";
 import { Lines } from "@/shared/ui/States";
 import { CheckCircleIcon, UsersThreeIcon } from "@phosphor-icons/react";
@@ -126,6 +127,7 @@ function Editor({ courseId, onClose }: { courseId: number; onClose: () => void }
 	async function apply(next: Record<number, number>) {
 		setDone(null);
 		await save.mutateAsync(next);
+		trackAction("allocation_saved");
 		setDone(Object.keys(next).length ? t("allocSaved") : t("allocCleared"));
 	}
 

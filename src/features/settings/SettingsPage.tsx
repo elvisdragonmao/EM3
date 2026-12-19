@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { idbPersister, queryClient } from "@/app/queryClient";
 import { useSession } from "@/features/auth/session";
 import { useSiteInfo } from "@/features/courses/api";
@@ -48,19 +49,23 @@ export function SettingsPage() {
 		a.href = URL.createObjectURL(blob);
 		a.download = `em3-settings-${new Date().toISOString().slice(0, 10)}.json`;
 		a.click();
+		trackAction("settings_export");
 		URL.revokeObjectURL(a.href);
 	}
 
 	async function upload(file: File) {
 		try {
 			importPrefs(await file.text());
+			trackAction("settings_import");
 			setMsg(t("imported"));
 		} catch (e) {
+			trackAction("settings_import_error");
 			setMsg(t("importFailed", e instanceof Error ? e.message : undefined));
 		}
 	}
 
 	async function logout() {
+		trackAction("logout");
 		signOut();
 		queryClient.clear();
 		await idbPersister.removeClient();
@@ -207,6 +212,7 @@ export function SettingsPage() {
 						onClick={async () => {
 							queryClient.clear();
 							await idbPersister.removeClient();
+							trackAction("cache_refresh");
 							await queryClient.refetchQueries();
 							setMsg(t("cacheCleared"));
 						}}
@@ -219,6 +225,7 @@ export function SettingsPage() {
 						onClick={() => {
 							setBeforeReset(prefsData());
 							prefs.reset();
+							trackAction("settings_reset");
 							setMsg(t("resetDone"));
 						}}
 					>
@@ -238,6 +245,7 @@ export function SettingsPage() {
 						className="btn btn-xs mt-2"
 						onClick={() => {
 							prefs.replaceAll(beforeReset);
+							trackAction("settings_reset_undo");
 							setBeforeReset(null);
 							setMsg(t("resetUndone"));
 						}}
@@ -268,7 +276,10 @@ export function SettingsPage() {
 function ThemeCard({ name, label, info, active, onPick }: { name: string; label?: string; info?: ThemeInfo; active: boolean; onPick: () => void }) {
 	return (
 		<button
-			onClick={onPick}
+			onClick={() => {
+				trackAction("theme_change");
+				onPick();
+			}}
 			data-theme={info ? name : undefined}
 			className={`relative overflow-hidden rounded-xl border text-left transition hover:-translate-y-0.5 ${active ? "border-base-content ring-2 ring-base-content/20" : "border-base-content/10"}`}
 			style={info ? { backgroundColor: info.swatch[0], color: info.swatch[4] } : undefined}

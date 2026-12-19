@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useActiveCourses } from "@/features/assignments/tasks";
 import { resolveLook } from "@/features/courses/look";
 import { usePrefs } from "@/features/preferences/store";
@@ -30,7 +31,14 @@ export function AnnouncementsPage() {
 		<div>
 			<PageTitle title={t("title")} subtitle={t("subtitle", active.length)}>
 				{unread.length > 0 && (
-					<button type="button" className="btn btn-sm btn-ghost" onClick={() => markSeen(unread.map(a => a.discussion))}>
+					<button
+						type="button"
+						className="btn btn-sm btn-ghost"
+						onClick={() => {
+							trackAction("announcements_mark_all");
+							markSeen(unread.map(a => a.discussion));
+						}}
+					>
 						<CheckIcon size={15} />
 						{t("markAllRead")}
 					</button>
@@ -50,7 +58,10 @@ export function AnnouncementsPage() {
 					type="button"
 					aria-pressed={unreadOnly}
 					className={`btn btn-sm shrink-0 rounded-full ${unreadOnly ? "btn-neutral" : "btn-ghost border-base-content/10"}`}
-					onClick={() => setUnreadOnly(v => !v)}
+					onClick={() => {
+						trackAction("unread_filter");
+						setUnreadOnly(v => !v);
+					}}
 				>
 					{t("unreadOnly")}{" "}
 					{unread.length > 0 && (
@@ -69,7 +80,10 @@ export function AnnouncementsPage() {
 							key={c.id}
 							type="button"
 							aria-pressed={on}
-							onClick={() => navigate({ to: ".", search: on ? {} : { course: c.id } })}
+							onClick={() => {
+								trackAction("announcements_filter");
+								navigate({ to: ".", search: on ? {} : { course: c.id } });
+							}}
 							className={`btn btn-sm shrink-0 gap-1.5 rounded-full ${on ? "text-base-content" : "btn-ghost border-base-content/10"}`}
 							style={on ? { backgroundColor: `color-mix(in oklab, ${look.color} 22%, var(--color-base-100))`, borderColor: look.color } : undefined}
 						>

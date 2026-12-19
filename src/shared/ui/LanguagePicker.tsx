@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { usePrefs } from "@/features/preferences/store";
 import { LANG_TAG, type LanguagePref, LOCALE_NAME, LOCALES } from "@/i18n";
 import { GlobeIcon } from "@phosphor-icons/react";
@@ -35,6 +36,7 @@ export function LanguageSelect({ className = "" }: { className?: string }) {
 				value={language}
 				onChange={e => {
 					refocus = "select";
+					trackAction("language_change");
 					set("language", e.target.value as LanguagePref);
 				}}
 			>
@@ -70,6 +72,7 @@ export function LanguageRadios() {
 							checked={language === l}
 							onChange={() => {
 								refocus = "radios";
+								trackAction("language_change");
 								set("language", l);
 							}}
 						/>

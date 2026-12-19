@@ -1,5 +1,6 @@
+import { trackAction } from "@/analytics";
 import { DEFAULT_PREFS, type Prefs, usePrefs } from "@/features/preferences/store";
-import { api } from "@/lib/server/api";
+import { api, ServerError } from "@/lib/server/api";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { useServer } from "./store";
@@ -97,7 +98,8 @@ function enqueue(step: (owner: string) => Promise<void>) {
 		try {
 			await step(owner);
 			useSyncStatus.setState({ state: "ok", at: Date.now() });
-		} catch {
+		} catch (error) {
+			trackAction(error instanceof ServerError && error.status === 401 ? "prefs_sync_unauthorized" : "prefs_sync_error");
 			useSyncStatus.setState({ state: "error" });
 		}
 	});

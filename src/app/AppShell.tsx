@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useCourseIndex, useSiteInfo } from "@/features/courses/api";
 import { useTimetable } from "@/features/timetable/schedule";
 import { CourseGlyph, courseText, resolveLook } from "@/features/courses/look";
@@ -30,6 +31,9 @@ export function AppShell() {
 	const motionPref = usePrefs(s => s.motion);
 	const palette = useCommandPalette();
 	const [helpOpen, setHelpOpen] = useState(false);
+	useEffect(() => {
+		if (helpOpen) trackAction("shortcuts_open");
+	}, [helpOpen]);
 	const location = useLocation();
 	const navigate = useNavigate();
 	const main = useRef<HTMLElement>(null);

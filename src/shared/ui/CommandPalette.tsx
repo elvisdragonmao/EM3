@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { visibleNav } from "@/app/nav";
 import { useCourseIndex } from "@/features/courses/api";
 import { CourseGlyph, resolveLook } from "@/features/courses/look";
@@ -40,6 +41,7 @@ export function CommandPalette({ isOpen, close }: { isOpen: boolean; close: () =
 		const d = ref.current;
 		if (!d) return;
 		if (isOpen && !d.open) {
+			trackAction("search_open");
 			d.showModal();
 			setQ("");
 			setSel(0);
@@ -81,6 +83,7 @@ export function CommandPalette({ isOpen, close }: { isOpen: boolean; close: () =
 	function run(i: Item | undefined) {
 		if (!i) return;
 		close();
+		trackAction("search_select");
 		i.go();
 	}
 

@@ -1,3 +1,4 @@
+import { trackAction } from "@/analytics";
 import { useBack } from "@/shared/hooks/useBack";
 import { useCourseIndex } from "@/features/courses/api";
 import { tc } from "@/i18n/common";
@@ -55,6 +56,7 @@ export function WritePage() {
 			await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([html], { type: "text/plain" }) })]);
 			setCopyError(null);
 			setCopied(true);
+			trackAction("editor_copy");
 		} catch (e) {
 			setCopyError(e instanceof Error ? e.message : String(e));
 		}
