@@ -84,7 +84,11 @@ export const t = defineMessages({
 		mcpRevoked: "已撤銷權杖",
 		mcpLoadFailed: (reason: string) => `無法載入權杖列表：${reason}`,
 		mcpActionFailed: (reason: string) => `操作失敗：${reason}`,
-		mcpNameRequired: "請輸入權杖名稱"
+		mcpNameRequired: "請輸入權杖名稱",
+		mcpBadgeRead: "僅讀取",
+		mcpBadgeSubmit: "讀取與繳交",
+		mcpExpired: "已過期",
+		mcpRevokeConfirm: (name: string) => `確定要撤銷權杖「${name}」嗎？撤銷後使用此權杖的裝置將立刻無法連線，且無法復原。`
 	},
 	en: {
 		title: "Settings",
@@ -168,7 +172,11 @@ export const t = defineMessages({
 		mcpRevoked: "Token revoked",
 		mcpLoadFailed: (reason: string) => `Couldn't load tokens: ${reason}`,
 		mcpActionFailed: (reason: string) => `Action failed: ${reason}`,
-		mcpNameRequired: "Enter a token name"
+		mcpNameRequired: "Enter a token name",
+		mcpBadgeRead: "Read-only",
+		mcpBadgeSubmit: "Read & submit",
+		mcpExpired: "Expired",
+		mcpRevokeConfirm: (name: string) => `Revoke token "${name}"? Devices using it will lose access immediately. This cannot be undone.`
 	},
 	ja: {
 		title: "設定",
@@ -252,7 +260,11 @@ export const t = defineMessages({
 		mcpRevoked: "トークンを取り消しました",
 		mcpLoadFailed: (reason: string) => `トークン一覧を読み込めません：${reason}`,
 		mcpActionFailed: (reason: string) => `操作に失敗しました：${reason}`,
-		mcpNameRequired: "トークン名を入力してください"
+		mcpNameRequired: "トークン名を入力してください",
+		mcpBadgeRead: "読み取り専用",
+		mcpBadgeSubmit: "読み取り＋提出",
+		mcpExpired: "期限切れ",
+		mcpRevokeConfirm: (name: string) => `トークン「${name}」を取り消しますか？この操作は元に戻せません。`
 	},
 	emoji: {
 		title: "⚙️",
@@ -335,6 +347,10 @@ export const t = defineMessages({
 		mcpRevoked: "🗑️✅",
 		mcpLoadFailed: (reason: string) => `❌ ${reason}`,
 		mcpActionFailed: (reason: string) => `❌ ${reason}`,
-		mcpNameRequired: "🏷️❓"
+		mcpNameRequired: "🏷️❓",
+		mcpBadgeRead: "👀",
+		mcpBadgeSubmit: "👀📤",
+		mcpExpired: "⌛",
+		mcpRevokeConfirm: (name: string) => `🗑️ ${name}?`
 	}
 });

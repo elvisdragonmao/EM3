@@ -103,7 +103,7 @@ export async function handleMcp(req: Request, env: Env, exec: ExecutionContext, 
 				return rpcResult(id, toolErrorResult("EM3 Moodle token has expired or been revoked. Please sign in to EM3 again."));
 			}
 			try {
-				const result = await callMcpTool({ env, user: auth.user, origin: url.origin }, name, toolArgs);
+				const result = await callMcpTool({ env, user: auth.user, tokenId: auth.tokenId, origin: url.origin }, name, toolArgs);
 				return rpcResult(id, {
 					content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
 				});

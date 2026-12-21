@@ -371,18 +371,23 @@ test("read_assignment_file truncates large text files, rejects missing files, an
 	assert.equal(tampered.status, 403);
 
 	// Expired ticket fails with 410.
-	const expiredNonce = await signFileTicket(KEY, 1, `${SITE}/webservice/pluginfile.php/1/mod_assign/intro/0/spec.pdf`, "spec.pdf", Date.now() - 20 * 60_000);
+	const expiredNonce = await signFileTicket(KEY, 1, 1, `${SITE}/webservice/pluginfile.php/1/mod_assign/intro/0/spec.pdf`, "spec.pdf", Date.now() - 20 * 60_000);
 	const expiredDl = await worker.fetch(new Request(`${ORIGIN}/api/mcp/files/${expiredNonce}`), env, execCtx());
 	assert.equal(expiredDl.status, 410);
 
 	// Chinese filename succeeds with RFC 5987 Content-Disposition and nosniff.
-	const zhNonce = await signFileTicket(KEY, 1, `${SITE}/webservice/pluginfile.php/1/mod_assign/intro/0/spec.pdf`, "作業說明.pdf");
+	const zhNonce = await signFileTicket(KEY, 1, 1, `${SITE}/webservice/pluginfile.php/1/mod_assign/intro/0/spec.pdf`, "作業說明.pdf");
 	const zhDl = await worker.fetch(new Request(`${ORIGIN}/api/mcp/files/${zhNonce}`), env, execCtx());
 	assert.equal(zhDl.status, 200);
 	const cd = zhDl.headers.get("content-disposition") ?? "";
 	assert.ok(cd.includes(`filename="____.pdf"`));
 	assert.ok(cd.includes(`filename*=UTF-8''${encodeURIComponent("作業說明.pdf")}`));
 	assert.equal(zhDl.headers.get("x-content-type-options"), "nosniff");
+
+	// Revoking the MCP token immediately invalidates previously issued download tickets.
+	db.prepare("DELETE FROM mcp_tokens WHERE id = 1").run();
+	const revokedDl = await worker.fetch(new Request(`${ORIGIN}/api/mcp/files/${zhNonce}`), env, execCtx());
+	assert.equal(revokedDl.status, 401);
 });
 
 test("htmlToPlainText handles out-of-range entities and avoids double-decoding", () => {

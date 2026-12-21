@@ -7,24 +7,35 @@ export const FILE_TICKET_TTL_MS = 10 * 60_000;
 
 interface FileTicketPayload {
 	u: number;
+	t: number;
 	f: string;
 	n: string;
 	e: number;
 }
 
+const HKDF_INFO = utf8("em3-mcp-file-ticket");
 const hmacKeys = new Map<string, Promise<CryptoKey>>();
 function hmacKey(secret: string) {
 	let key = hmacKeys.get(secret);
 	if (!key) {
-		key = crypto.subtle.importKey("raw", b64.decode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+		key = (async () => {
+			const baseKey = await crypto.subtle.importKey("raw", b64.decode(secret), "HKDF", false, ["deriveKey"]);
+			return crypto.subtle.deriveKey(
+				{ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: HKDF_INFO },
+				baseKey,
+				{ name: "HMAC", hash: "SHA-256", length: 256 },
+				false,
+				["sign", "verify"]
+			);
+		})();
 		hmacKeys.set(secret, key);
 	}
 	return key;
 }
 
-/** Creates an HMAC-signed, 10-minute download token bound to a specific user and Moodle file URL. */
-export async function signFileTicket(secret: string, userId: number, fileurl: string, filename: string, now = Date.now()): Promise<string> {
-	const payload: FileTicketPayload = { u: userId, f: fileurl, n: filename, e: now + FILE_TICKET_TTL_MS };
+/** Creates an HMAC-signed, 10-minute download token bound to a specific user, MCP token, and Moodle file URL. */
+export async function signFileTicket(secret: string, userId: number, tokenId: number, fileurl: string, filename: string, now = Date.now()): Promise<string> {
+	const payload: FileTicketPayload = { u: userId, t: tokenId, f: fileurl, n: filename, e: now + FILE_TICKET_TTL_MS };
 	const data = b64url.encode(utf8(JSON.stringify(payload)));
 	const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), utf8(data)));
 	return `${data}.${b64url.encode(sig)}`;
@@ -51,7 +62,13 @@ export async function verifyFileTicket(secret: string, nonce: string, now = Date
 	} catch {
 		throw new HttpError(400, "malformed download token");
 	}
-	if (typeof payload.u !== "number" || typeof payload.f !== "string" || typeof payload.n !== "string" || typeof payload.e !== "number") {
+	if (
+		typeof payload.u !== "number" ||
+		typeof payload.t !== "number" ||
+		typeof payload.f !== "string" ||
+		typeof payload.n !== "string" ||
+		typeof payload.e !== "number"
+	) {
 		throw new HttpError(400, "malformed download token");
 	}
 	if (payload.e <= now) throw new HttpError(410, "download link expired");
@@ -103,6 +120,10 @@ export async function handleMcpFileDownload(req: Request, env: Env, url: URL): P
 	if (!nonce || nonce.includes("/")) throw new HttpError(404, "not found");
 
 	const payload = await verifyFileTicket(env.TOKEN_KEY, nonce);
+	const activeToken = await env.DB.prepare("SELECT id FROM mcp_tokens WHERE id = ? AND user_id = ? AND expires_at > ?")
+		.bind(payload.t, payload.u, Date.now())
+		.first<{ id: number }>();
+	if (!activeToken) throw new HttpError(401, "MCP token revoked or expired");
 	const user = await env.DB.prepare("SELECT id, site, moodle_userid, fullname, token, token_ok, locale FROM users WHERE id = ?").bind(payload.u).first<User>();
 	if (!user) throw new HttpError(404, "user not found");
 	if (!user.token_ok) throw new HttpError(401, "EM3 Moodle token expired");

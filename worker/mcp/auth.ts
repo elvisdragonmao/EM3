@@ -125,14 +125,15 @@ export const routes = [
 			days = body.expiresInDays;
 		}
 
-		const countRow = await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM mcp_tokens WHERE user_id = ?").bind(user.id).first<{ n: number }>();
+		const now = Date.now();
+		ctx.waitUntil(ctx.env.DB.prepare("DELETE FROM mcp_tokens WHERE user_id = ? AND expires_at <= ?").bind(user.id, now).run());
+		const countRow = await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM mcp_tokens WHERE user_id = ? AND expires_at > ?").bind(user.id, now).first<{ n: number }>();
 		if ((countRow?.n ?? 0) >= MAX_TOKENS_PER_USER) throw new HttpError(400, "token limit reached");
 
 		const secret = b64url.encode(randomBytes(32));
 		const raw = `${TOKEN_PREFIX}${secret}`;
 		const prefix = secret.slice(0, 8);
 		const hash = await sha256Hex(raw);
-		const now = Date.now();
 		const expiresAt = now + days * 86400_000;
 
 		const row = await ctx.env.DB.prepare(

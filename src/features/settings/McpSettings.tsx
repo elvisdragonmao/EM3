@@ -29,6 +29,7 @@ export function McpSettings() {
 	const [canSubmit, setCanSubmit] = useState(false);
 	const [nameError, setNameError] = useState<string | null>(null);
 	const [createdToken, setCreatedToken] = useState<string | null>(null);
+	const [createdId, setCreatedId] = useState<number | null>(null);
 	const [statusMsg, setStatusMsg] = useState("");
 
 	const tokens = useQuery({
@@ -41,6 +42,7 @@ export function McpSettings() {
 		mutationFn: (input: { name: string; canSubmit: boolean }) => api<{ token: string; record: McpTokenItem }>("mcp/tokens", { method: "POST", body: input }),
 		onSuccess: data => {
 			setCreatedToken(data.token);
+			setCreatedId(data.record.id);
 			setName("");
 			setNameError(null);
 			setStatusMsg("");
@@ -51,7 +53,11 @@ export function McpSettings() {
 
 	const revoke = useMutation({
 		mutationFn: (id: number) => api<{ ok: boolean }>(`mcp/tokens/${id}`, { method: "DELETE" }),
-		onSuccess: () => {
+		onSuccess: (_data, id) => {
+			if (createdId === id) {
+				setCreatedToken(null);
+				setCreatedId(null);
+			}
 			setStatusMsg(t("mcpRevoked"));
 			void qc.invalidateQueries({ queryKey });
 		},
@@ -169,31 +175,37 @@ export function McpSettings() {
 					<p className="text-sm text-base-content/65">{t("mcpListEmpty")}</p>
 				) : (
 					<ul className="divide-y divide-base-content/10 rounded-box border hairline">
-						{tokens.data.tokens.map(item => (
-							<li key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-								<div className="min-w-0 space-y-0.5">
-									<div className="flex flex-wrap items-center gap-2">
-										<KeyIcon size={15} className="shrink-0 text-base-content/65" />
-										<span className="font-medium text-sm">{item.name}</span>
-										<code className="text-xs text-base-content/65">em3_mcp_{item.tokenPrefix}…</code>
-										<span className="badge badge-xs badge-outline">{item.canSubmit ? "read+submit" : "read"}</span>
+						{tokens.data.tokens.map(item => {
+							const expired = item.expiresAt <= Date.now();
+							return (
+								<li key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+									<div className="min-w-0 space-y-0.5">
+										<div className="flex flex-wrap items-center gap-2">
+											<KeyIcon size={15} className="shrink-0 text-base-content/65" />
+											<span className="font-medium text-sm">{item.name}</span>
+											<code className="text-xs text-base-content/65">em3_mcp_{item.tokenPrefix}…</code>
+											<span className="badge badge-xs badge-outline">{item.canSubmit ? t("mcpBadgeSubmit") : t("mcpBadgeRead")}</span>
+											{expired && <span className="badge badge-xs badge-error badge-outline">{t("mcpExpired")}</span>}
+										</div>
+										<p className="text-xs text-base-content/65">
+											{t("mcpExpires", formatDate(item.expiresAt))} · {item.lastUsedAt ? t("mcpLastUsed", formatDate(item.lastUsedAt)) : t("mcpNeverUsed")}
+										</p>
 									</div>
-									<p className="text-xs text-base-content/65">
-										{t("mcpExpires", formatDate(item.expiresAt))} · {item.lastUsedAt ? t("mcpLastUsed", formatDate(item.lastUsedAt)) : t("mcpNeverUsed")}
-									</p>
-								</div>
-								<button
-									type="button"
-									className="btn btn-xs btn-ghost text-error"
-									aria-label={t("mcpRevokeAria", item.name)}
-									disabled={revoke.isPending}
-									onClick={() => revoke.mutate(item.id)}
-								>
-									<TrashIcon size={14} />
-									{t("mcpRevoke")}
-								</button>
-							</li>
-						))}
+									<button
+										type="button"
+										className="btn btn-xs btn-ghost text-error"
+										aria-label={t("mcpRevokeAria", item.name)}
+										disabled={revoke.isPending}
+										onClick={() => {
+											if (window.confirm(t("mcpRevokeConfirm", item.name))) revoke.mutate(item.id);
+										}}
+									>
+										<TrashIcon size={14} />
+										{t("mcpRevoke")}
+									</button>
+								</li>
+							);
+						})}
 					</ul>
 				))}
 		</div>

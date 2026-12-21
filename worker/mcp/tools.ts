@@ -56,6 +56,7 @@ export class InvalidParamsError extends Error {}
 export interface ToolContext {
 	env: Env;
 	user: User;
+	tokenId: number;
 	origin: string;
 }
 
@@ -363,9 +364,11 @@ async function listTasksTool(ctx: ToolContext, rawArgs: unknown) {
 
 	const batchRes = batchReqs.length ? await callManyAs<unknown>(ctx.env, ctx.user, batchReqs) : [];
 	const statuses: Record<number, SubmissionStatus> = {};
+	const missingStatusIds = new Set<number>();
 	assignments.forEach((a, i) => {
 		const r = batchRes[i] as SubmissionStatus | null;
 		if (r) statuses[a.id] = r;
+		else missingStatusIds.add(a.id);
 	});
 	const attemptsByQuiz: Record<number, QuizAttempt[]> = {};
 	quizzes.forEach((q, i) => {
@@ -386,6 +389,7 @@ async function listTasksTool(ctx: ToolContext, rawArgs: unknown) {
 	const visibleTasks = includeDone ? tasks : tasks.filter(t => !isDoneState(t.state));
 
 	return {
+		missingStatuses: missingStatusIds.size,
 		tasks: visibleTasks.map(t => ({
 			key: t.key,
 			kind: t.kind,
@@ -396,6 +400,7 @@ async function listTasksTool(ctx: ToolContext, rawArgs: unknown) {
 			courseName: t.course.name,
 			name: t.name,
 			state: t.state,
+			...(t.assignment && missingStatusIds.has(t.assignment.id) ? { statusUnknown: true } : {}),
 			due: t.due,
 			opens: t.opens,
 			cutoff: t.cutoff,
@@ -537,7 +542,7 @@ async function readAssignmentFileTool(ctx: ToolContext, rawArgs: unknown) {
 	const authedUrl = buildAuthedMoodleFileUrl(ctx.user.site, file.fileurl, token);
 
 	if (!isTextFile(file.filename, file.mimetype)) {
-		const nonce = await signFileTicket(ctx.env.TOKEN_KEY, ctx.user.id, file.fileurl, file.filename);
+		const nonce = await signFileTicket(ctx.env.TOKEN_KEY, ctx.user.id, ctx.tokenId, file.fileurl, file.filename);
 		return {
 			kind: "binary",
 			filename: file.filename,
