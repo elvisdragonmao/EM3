@@ -8,6 +8,7 @@ const MAX_TOKENS_PER_USER = 10;
 const MAX_NAME_LEN = 64;
 const READ_DEFAULT_DAYS = 90;
 const SUBMIT_DEFAULT_DAYS = 7;
+const SUBMIT_MAX_DAYS = 30;
 const MAX_EXPIRY_DAYS = 365;
 const LAST_USED_THROTTLE_MS = 60_000;
 
@@ -16,6 +17,8 @@ export interface McpTokenRecord {
 	name: string;
 	tokenPrefix: string;
 	canSubmit: boolean;
+	autoRenew: boolean;
+	ttlDays: number;
 	lastUsedAt: number | null;
 	expiresAt: number;
 	createdAt: number;
@@ -26,6 +29,8 @@ interface TokenRow {
 	name: string;
 	token_prefix: string;
 	can_submit: number;
+	auto_renew: number;
+	ttl_days: number;
 	last_used_at: number | null;
 	expires_at: number;
 	created_at: number;
@@ -34,6 +39,8 @@ interface TokenRow {
 interface AuthRow extends User {
 	token_id: number;
 	can_submit: number;
+	auto_renew: number;
+	ttl_days: number;
 	last_used_at: number | null;
 	expires_at: number;
 }
@@ -49,6 +56,8 @@ const toRecord = (r: TokenRow): McpTokenRecord => ({
 	name: r.name,
 	tokenPrefix: r.token_prefix,
 	canSubmit: !!r.can_submit,
+	autoRenew: !!r.auto_renew,
+	ttlDays: r.ttl_days,
 	lastUsedAt: r.last_used_at,
 	expiresAt: r.expires_at,
 	createdAt: r.created_at
@@ -69,7 +78,7 @@ export async function authenticateMcp(req: Request, env: Env, waitUntil: (p: Pro
 	const now = Date.now();
 	const hash = await sha256Hex(raw);
 	const row = await env.DB.prepare(
-		`SELECT t.id AS token_id, t.can_submit, t.last_used_at, t.expires_at,
+		`SELECT t.id AS token_id, t.can_submit, t.auto_renew, t.ttl_days, t.last_used_at, t.expires_at,
 		        u.id, u.site, u.moodle_userid, u.fullname, u.token, u.token_ok, u.locale
 		 FROM mcp_tokens t
 		 JOIN users u ON u.id = t.user_id
@@ -79,7 +88,17 @@ export async function authenticateMcp(req: Request, env: Env, waitUntil: (p: Pro
 		.first<AuthRow>();
 	if (!row) return null;
 
-	if (!row.last_used_at || now - row.last_used_at > LAST_USED_THROTTLE_MS) {
+	const shouldTouch = !row.last_used_at || now - row.last_used_at > LAST_USED_THROTTLE_MS;
+	const ttlMs = Math.max(1, Math.min(row.ttl_days || READ_DEFAULT_DAYS, MAX_EXPIRY_DAYS)) * 86400_000;
+	const shouldRenew = !!row.auto_renew && !row.can_submit && row.expires_at - now < ttlMs / 2;
+
+	if (shouldRenew) {
+		waitUntil(
+			env.DB.prepare("UPDATE mcp_tokens SET last_used_at = ?, expires_at = ? WHERE id = ?")
+				.bind(now, now + ttlMs, row.token_id)
+				.run()
+		);
+	} else if (shouldTouch) {
 		waitUntil(env.DB.prepare("UPDATE mcp_tokens SET last_used_at = ? WHERE id = ?").bind(now, row.token_id).run());
 	}
 
@@ -102,7 +121,7 @@ export const routes = [
 	route("GET", "/api/mcp/tokens", async ctx => {
 		const user = await requireUser(ctx);
 		const { results } = await ctx.env.DB.prepare(
-			"SELECT id, name, token_prefix, can_submit, last_used_at, expires_at, created_at FROM mcp_tokens WHERE user_id = ? ORDER BY created_at DESC, id DESC"
+			"SELECT id, name, token_prefix, can_submit, auto_renew, ttl_days, last_used_at, expires_at, created_at FROM mcp_tokens WHERE user_id = ? ORDER BY created_at DESC, id DESC"
 		)
 			.bind(user.id)
 			.all<TokenRow>();
@@ -111,15 +130,18 @@ export const routes = [
 
 	route("POST", "/api/mcp/tokens", async ctx => {
 		const user = await requireUser(ctx);
-		const body = await readJson<{ name?: unknown; canSubmit?: unknown; expiresInDays?: unknown }>(ctx.req);
+		const body = await readJson<{ name?: unknown; canSubmit?: unknown; expiresInDays?: unknown; autoRenew?: unknown }>(ctx.req);
 		const name = typeof body.name === "string" ? body.name.trim() : "";
 		if (!name || name.length > MAX_NAME_LEN) throw new HttpError(400, "invalid token name");
 
 		const canSubmit = body.canSubmit === true;
+		const autoRenew = body.autoRenew === true;
+		if (canSubmit && autoRenew) throw new HttpError(400, "autoRenew is only allowed for read-only tokens");
 		const defaultDays = canSubmit ? SUBMIT_DEFAULT_DAYS : READ_DEFAULT_DAYS;
+		const maxDays = canSubmit ? SUBMIT_MAX_DAYS : MAX_EXPIRY_DAYS;
 		let days = defaultDays;
 		if (body.expiresInDays !== undefined) {
-			if (typeof body.expiresInDays !== "number" || !Number.isInteger(body.expiresInDays) || body.expiresInDays < 1 || body.expiresInDays > MAX_EXPIRY_DAYS) {
+			if (typeof body.expiresInDays !== "number" || !Number.isInteger(body.expiresInDays) || body.expiresInDays < 1 || body.expiresInDays > maxDays) {
 				throw new HttpError(400, "invalid expiresInDays");
 			}
 			days = body.expiresInDays;
@@ -137,11 +159,11 @@ export const routes = [
 		const expiresAt = now + days * 86400_000;
 
 		const row = await ctx.env.DB.prepare(
-			`INSERT INTO mcp_tokens (user_id, name, token_hash, token_prefix, can_submit, expires_at, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?)
-			 RETURNING id, name, token_prefix, can_submit, last_used_at, expires_at, created_at`
+			`INSERT INTO mcp_tokens (user_id, name, token_hash, token_prefix, can_submit, auto_renew, ttl_days, expires_at, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 RETURNING id, name, token_prefix, can_submit, auto_renew, ttl_days, last_used_at, expires_at, created_at`
 		)
-			.bind(user.id, name, hash, prefix, canSubmit ? 1 : 0, expiresAt, now)
+			.bind(user.id, name, hash, prefix, canSubmit ? 1 : 0, autoRenew ? 1 : 0, days, expiresAt, now)
 			.first<TokenRow>();
 
 		return json({ token: raw, record: toRecord(row!) }, 201);

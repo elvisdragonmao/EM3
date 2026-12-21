@@ -58,7 +58,7 @@ let fetchHandler: (url: string, init?: RequestInit) => Response | Promise<Respon
 beforeEach(async () => {
 	db = new DatabaseSync(":memory:");
 	db.exec("PRAGMA foreign_keys = ON");
-	for (const f of ["0001_init.sql", "0006_mcp_tokens.sql"]) {
+	for (const f of ["0001_init.sql", "0006_mcp_tokens.sql", "0007_mcp_token_auto_renew.sql"]) {
 		db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"));
 	}
 	env = {
@@ -525,4 +525,96 @@ test("token_ok=0 returns isError=true on tools/call", async () => {
 	const res = await mcpPost({ jsonrpc: "2.0", id: 14, method: "tools/call", params: { name: "list_courses", arguments: {} } });
 	const body = (await res.json()) as { result: { isError?: boolean } };
 	assert.equal(body.result.isError, true);
+});
+
+test("autoRenew is rejected for submit tokens and slides expiration on read tokens", async () => {
+	const bad = await worker.fetch(
+		new Request(`${ORIGIN}/api/mcp/tokens`, {
+			method: "POST",
+			headers: { cookie: sessionCookie, "content-type": "application/json", origin: ORIGIN },
+			body: JSON.stringify({ name: "submit-auto", canSubmit: true, autoRenew: true })
+		}),
+		env,
+		execCtx()
+	);
+	assert.equal(bad.status, 400);
+
+	// Submit tokens are capped at 30 days.
+	const badSubmitTtl = await worker.fetch(
+		new Request(`${ORIGIN}/api/mcp/tokens`, {
+			method: "POST",
+			headers: { cookie: sessionCookie, "content-type": "application/json", origin: ORIGIN },
+			body: JSON.stringify({ name: "submit-long", canSubmit: true, expiresInDays: 90 })
+		}),
+		env,
+		execCtx()
+	);
+	assert.equal(badSubmitTtl.status, 400);
+
+	const created = await worker.fetch(
+		new Request(`${ORIGIN}/api/mcp/tokens`, {
+			method: "POST",
+			headers: { cookie: sessionCookie, "content-type": "application/json", origin: ORIGIN },
+			body: JSON.stringify({ name: "read-auto", canSubmit: false, expiresInDays: 90, autoRenew: true })
+		}),
+		env,
+		execCtx()
+	);
+	assert.equal(created.status, 201);
+	const { token, record } = (await created.json()) as { token: string; record: { id: number; autoRenew: boolean; ttlDays: number } };
+	assert.equal(record.autoRenew, true);
+	assert.equal(record.ttlDays, 90);
+
+	// GET /api/mcp/tokens surfaces autoRenew and ttlDays.
+	const listRes = await worker.fetch(new Request(`${ORIGIN}/api/mcp/tokens`, { headers: { cookie: sessionCookie } }), env, execCtx());
+	const listBody = (await listRes.json()) as { tokens: { id: number; autoRenew: boolean; ttlDays: number }[] };
+	const listed = listBody.tokens.find(t => t.id === record.id);
+	assert.equal(listed?.autoRenew, true);
+	assert.equal(listed?.ttlDays, 90);
+
+	// Remaining > half of TTL (60 of 90 days): does NOT renew.
+	const plenty = Date.now() + 60 * 86400_000;
+	db.prepare("UPDATE mcp_tokens SET expires_at = ? WHERE id = ?").run(plenty, record.id);
+	await worker.fetch(
+		new Request(`${ORIGIN}/api/mcp`, {
+			method: "POST",
+			headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+			body: JSON.stringify({ jsonrpc: "2.0", id: 200, method: "ping" })
+		}),
+		env,
+		execCtx()
+	);
+	const notRenewed = db.prepare("SELECT expires_at FROM mcp_tokens WHERE id = ?").get(record.id) as { expires_at: number };
+	assert.equal(notRenewed.expires_at, plenty);
+
+	// Set expiration to 10 days from now (< half of 90 days) so the next request triggers renewal.
+	const soon = Date.now() + 10 * 86400_000;
+	db.prepare("UPDATE mcp_tokens SET expires_at = ? WHERE id = ?").run(soon, record.id);
+
+	const ping = await worker.fetch(
+		new Request(`${ORIGIN}/api/mcp`, {
+			method: "POST",
+			headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+			body: JSON.stringify({ jsonrpc: "2.0", id: 201, method: "ping" })
+		}),
+		env,
+		execCtx()
+	);
+	assert.equal(ping.status, 200);
+	const row = db.prepare("SELECT expires_at FROM mcp_tokens WHERE id = ?").get(record.id) as { expires_at: number };
+	assert.ok(row.expires_at > Date.now() + 89 * 86400_000);
+
+	// Even if a submit row somehow has auto_renew=1 in DB, it must NOT renew.
+	db.prepare("UPDATE mcp_tokens SET can_submit = 1, expires_at = ? WHERE id = ?").run(soon, record.id);
+	await worker.fetch(
+		new Request(`${ORIGIN}/api/mcp`, {
+			method: "POST",
+			headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+			body: JSON.stringify({ jsonrpc: "2.0", id: 202, method: "ping" })
+		}),
+		env,
+		execCtx()
+	);
+	const submitRow = db.prepare("SELECT expires_at FROM mcp_tokens WHERE id = ?").get(record.id) as { expires_at: number };
+	assert.equal(submitRow.expires_at, soon);
 });

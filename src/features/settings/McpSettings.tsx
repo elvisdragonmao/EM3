@@ -10,10 +10,15 @@ interface McpTokenItem {
 	name: string;
 	tokenPrefix: string;
 	canSubmit: boolean;
+	autoRenew: boolean;
+	ttlDays: number;
 	lastUsedAt: number | null;
 	expiresAt: number;
 	createdAt: number;
 }
+
+const READ_EXPIRY_OPTIONS = [7, 30, 90, 180, 365] as const;
+const SUBMIT_EXPIRY_OPTIONS = [7, 30] as const;
 
 const reason = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const formatDate = (ms: number) => new Date(ms).toLocaleDateString();
@@ -25,8 +30,11 @@ export function McpSettings() {
 
 	const nameId = useId();
 	const nameErrId = useId();
+	const expiryId = useId();
 	const [name, setName] = useState("");
 	const [canSubmit, setCanSubmit] = useState(false);
+	const [expiresInDays, setExpiresInDays] = useState<number>(90);
+	const [autoRenew, setAutoRenew] = useState(false);
 	const [nameError, setNameError] = useState<string | null>(null);
 	const [createdToken, setCreatedToken] = useState<string | null>(null);
 	const [createdId, setCreatedId] = useState<number | null>(null);
@@ -35,11 +43,13 @@ export function McpSettings() {
 	const tokens = useQuery({
 		queryKey,
 		queryFn: () => api<{ tokens: McpTokenItem[] }>("mcp/tokens"),
-		staleTime: 30_000
+		staleTime: 0,
+		refetchOnWindowFocus: true
 	});
 
 	const create = useMutation({
-		mutationFn: (input: { name: string; canSubmit: boolean }) => api<{ token: string; record: McpTokenItem }>("mcp/tokens", { method: "POST", body: input }),
+		mutationFn: (input: { name: string; canSubmit: boolean; expiresInDays: number; autoRenew: boolean }) =>
+			api<{ token: string; record: McpTokenItem }>("mcp/tokens", { method: "POST", body: input }),
 		onSuccess: data => {
 			setCreatedToken(data.token);
 			setCreatedId(data.record.id);
@@ -72,7 +82,7 @@ export function McpSettings() {
 			return;
 		}
 		setNameError(null);
-		create.mutate({ name: trimmed, canSubmit });
+		create.mutate({ name: trimmed, canSubmit, expiresInDays, autoRenew: canSubmit ? false : autoRenew });
 	}
 
 	async function copyText(text: string) {
@@ -119,14 +129,50 @@ export function McpSettings() {
 					<legend className="fieldset-legend">{t("mcpScope")}</legend>
 					<div className="space-y-2">
 						<label className="flex cursor-pointer items-center gap-2 text-sm">
-							<input type="radio" name="mcp-scope" className="radio radio-sm" checked={!canSubmit} onChange={() => setCanSubmit(false)} />
+							<input
+								type="radio"
+								name="mcp-scope"
+								className="radio radio-sm"
+								checked={!canSubmit}
+								onChange={() => {
+									setCanSubmit(false);
+									setExpiresInDays(90);
+								}}
+							/>
 							<span>{t("mcpScopeRead")}</span>
 						</label>
 						<label className="flex cursor-pointer items-center gap-2 text-sm">
-							<input type="radio" name="mcp-scope" className="radio radio-sm" checked={canSubmit} onChange={() => setCanSubmit(true)} />
+							<input
+								type="radio"
+								name="mcp-scope"
+								className="radio radio-sm"
+								checked={canSubmit}
+								onChange={() => {
+									setCanSubmit(true);
+									setAutoRenew(false);
+									setExpiresInDays(7);
+								}}
+							/>
 							<span>{t("mcpScopeSubmit")}</span>
 						</label>
 					</div>
+				</fieldset>
+
+				<fieldset className="fieldset">
+					<label htmlFor={expiryId} className="fieldset-legend">
+						{t("mcpExpiry")}
+					</label>
+					<select id={expiryId} className="select select-sm w-40" value={expiresInDays} onChange={e => setExpiresInDays(Number(e.target.value))}>
+						{(canSubmit ? SUBMIT_EXPIRY_OPTIONS : READ_EXPIRY_OPTIONS).map(days => (
+							<option key={days} value={days}>
+								{t("mcpExpiryDays", days)}
+							</option>
+						))}
+					</select>
+					<label className={`mt-2 flex items-center gap-2 text-sm ${canSubmit ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
+						<input type="checkbox" className="checkbox checkbox-sm" checked={!canSubmit && autoRenew} disabled={canSubmit} onChange={e => setAutoRenew(e.target.checked)} />
+						<span>{t("mcpAutoRenew")}</span>
+					</label>
 				</fieldset>
 
 				<button type="submit" className="btn btn-sm btn-primary" disabled={create.isPending}>
@@ -185,6 +231,7 @@ export function McpSettings() {
 											<span className="font-medium text-sm">{item.name}</span>
 											<code className="text-xs text-base-content/65">em3_mcp_{item.tokenPrefix}…</code>
 											<span className="badge badge-xs badge-outline">{item.canSubmit ? t("mcpBadgeSubmit") : t("mcpBadgeRead")}</span>
+											{item.autoRenew && !item.canSubmit && <span className="badge badge-xs badge-info badge-outline">{t("mcpAutoRenewBadge")}</span>}
 											{expired && <span className="badge badge-xs badge-error badge-outline">{t("mcpExpired")}</span>}
 										</div>
 										<p className="text-xs text-base-content/65">

@@ -1,0 +1,2 @@
+ALTER TABLE mcp_tokens ADD COLUMN auto_renew INTEGER NOT NULL DEFAULT 0 CHECK (auto_renew IN (0, 1));
+ALTER TABLE mcp_tokens ADD COLUMN ttl_days INTEGER NOT NULL DEFAULT 90;

@@ -88,7 +88,11 @@ export const t = defineMessages({
 		mcpBadgeRead: "僅讀取",
 		mcpBadgeSubmit: "讀取與繳交",
 		mcpExpired: "已過期",
-		mcpRevokeConfirm: (name: string) => `確定要撤銷權杖「${name}」嗎？撤銷後使用此權杖的裝置將立刻無法連線，且無法復原。`
+		mcpRevokeConfirm: (name: string) => `確定要撤銷權杖「${name}」嗎？撤銷後使用此權杖的裝置將立刻無法連線，且無法復原。`,
+		mcpExpiry: "有效期限",
+		mcpExpiryDays: (days: number) => `${days} 天`,
+		mcpAutoRenew: "使用時自動延長（僅讀取）",
+		mcpAutoRenewBadge: "自動延長"
 	},
 	en: {
 		title: "Settings",
@@ -176,7 +180,11 @@ export const t = defineMessages({
 		mcpBadgeRead: "Read-only",
 		mcpBadgeSubmit: "Read & submit",
 		mcpExpired: "Expired",
-		mcpRevokeConfirm: (name: string) => `Revoke token "${name}"? Devices using it will lose access immediately. This cannot be undone.`
+		mcpRevokeConfirm: (name: string) => `Revoke token "${name}"? Devices using it will lose access immediately. This cannot be undone.`,
+		mcpExpiry: "Expiration",
+		mcpExpiryDays: (days: number) => `${days} days`,
+		mcpAutoRenew: "Auto-renew on use (read-only)",
+		mcpAutoRenewBadge: "Auto-renew"
 	},
 	ja: {
 		title: "設定",
@@ -264,7 +272,11 @@ export const t = defineMessages({
 		mcpBadgeRead: "読み取り専用",
 		mcpBadgeSubmit: "読み取り＋提出",
 		mcpExpired: "期限切れ",
-		mcpRevokeConfirm: (name: string) => `トークン「${name}」を取り消しますか？この操作は元に戻せません。`
+		mcpRevokeConfirm: (name: string) => `トークン「${name}」を取り消しますか？この操作は元に戻せません。`,
+		mcpExpiry: "有効期限",
+		mcpExpiryDays: (days: number) => `${days} 日`,
+		mcpAutoRenew: "使用時に自動延長（読み取り専用）",
+		mcpAutoRenewBadge: "自動延長"
 	},
 	emoji: {
 		title: "⚙️",
@@ -351,6 +363,10 @@ export const t = defineMessages({
 		mcpBadgeRead: "👀",
 		mcpBadgeSubmit: "👀📤",
 		mcpExpired: "⌛",
-		mcpRevokeConfirm: (name: string) => `🗑️ ${name}?`
+		mcpRevokeConfirm: (name: string) => `🗑️ ${name}?`,
+		mcpExpiry: "⏳",
+		mcpExpiryDays: (days: number) => `${days}📅`,
+		mcpAutoRenew: "🔄👀",
+		mcpAutoRenewBadge: "🔄"
 	}
 });
