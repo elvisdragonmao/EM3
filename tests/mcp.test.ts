@@ -413,6 +413,38 @@ test("openid-configuration returns 404 JSON and id:null is rejected", async () =
 	const initRes = await mcpPost({ jsonrpc: "2.0", id: 99, method: "initialize", params: { protocolVersion: "2025-06-18" } });
 	const initBody = (await initRes.json()) as { result: { protocolVersion: string } };
 	assert.equal(initBody.result.protocolVersion, "2025-06-18");
+
+	// downloadUrl respects X-Forwarded-Proto / X-Forwarded-Host behind reverse proxies (e.g. Caddy).
+	fetchHandler = (_url, init) => {
+		const fn = new URLSearchParams(String(init?.body ?? "")).get("wsfunction");
+		if (fn === "core_enrol_get_users_courses") return new Response(JSON.stringify([{ id: 101, shortname: "1151.515505", fullname: "1151.515505.演算法", visible: 1, startdate: 0, enddate: 0 }]));
+		if (fn === "mod_assign_get_assignments") {
+			return new Response(
+				JSON.stringify({
+					courses: [{ id: 101, fullname: "Algo", assignments: [{ id: 301, cmid: 2001, course: 101, name: "HW1", nosubmissions: 0, duedate: 0, allowsubmissionsfromdate: 0, cutoffdate: 0, intro: "", configs: [], introattachments: [{ filename: "lab.zip", filesize: 10, mimetype: "application/zip", fileurl: `${SITE}/webservice/pluginfile.php/1/mod_assign/intro/0/lab.zip` }] }] }],
+					warnings: []
+				})
+			);
+		}
+		if (fn === "mod_assign_get_submission_status") return new Response(JSON.stringify({ lastattempt: { canedit: true }, warnings: [] }));
+		throw new Error(`unexpected ${fn}`);
+	};
+	const fwdRes = await worker.fetch(
+		new Request(`${ORIGIN}/api/mcp`, {
+			method: "POST",
+			headers: {
+				authorization: `Bearer ${mcpToken}`,
+				"content-type": "application/json",
+				"x-forwarded-host": "em3.easonchen.dev",
+				"x-forwarded-proto": "https"
+			},
+			body: JSON.stringify({ jsonrpc: "2.0", id: 100, method: "tools/call", params: { name: "read_assignment_file", arguments: { assignment_id: 301, source: "intro", filename: "lab.zip" } } })
+		}),
+		env,
+		execCtx()
+	);
+	const fwdParsed = JSON.parse(((await fwdRes.json()) as { result: { content: { text: string }[] } }).result.content[0].text) as { downloadUrl: string };
+	assert.ok(fwdParsed.downloadUrl.startsWith("https://em3.easonchen.dev/api/mcp/files/"));
 });
 
 test("get_assignment strips HTML, wraps untrusted content, computes rules and late time", async () => {

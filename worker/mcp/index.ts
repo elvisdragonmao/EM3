@@ -24,6 +24,14 @@ const toolErrorResult = (message: string) => ({
 	isError: true
 });
 
+function requestOrigin(req: Request, url: URL): string {
+	const rawHost = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").split(",")[0].trim();
+	if (!rawHost || /[\s/\\@]/.test(rawHost)) return url.origin;
+	const rawProto = (req.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "")).split(",")[0].trim().toLowerCase();
+	const proto = rawProto === "https" || rawProto === "http" ? rawProto : url.protocol.replace(":", "");
+	return `${proto}://${rawHost}`;
+}
+
 export async function handleMcp(req: Request, env: Env, exec: ExecutionContext, url: URL): Promise<Response> {
 	if (req.method !== "POST") {
 		return json({ error: "Method Not Allowed" }, 405, { allow: "POST" });
@@ -103,7 +111,7 @@ export async function handleMcp(req: Request, env: Env, exec: ExecutionContext, 
 				return rpcResult(id, toolErrorResult("EM3 Moodle token has expired or been revoked. Please sign in to EM3 again."));
 			}
 			try {
-				const result = await callMcpTool({ env, user: auth.user, tokenId: auth.tokenId, origin: url.origin }, name, toolArgs);
+				const result = await callMcpTool({ env, user: auth.user, tokenId: auth.tokenId, origin: requestOrigin(req, url) }, name, toolArgs);
 				return rpcResult(id, {
 					content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
 				});
