@@ -1,7 +1,7 @@
 import { open, randomBytes, b64url, seal, sha256Hex } from "./crypto";
 import type { Env } from "./env";
 import { type Ctx, HttpError, json, readJson, route } from "./http";
-import { isKnownSite, MoodleError, moodleCall, type SiteInfo } from "./moodle";
+import { isKnownSite, MoodleError, moodleCall, moodleCallMany, type SiteInfo } from "./moodle";
 
 const COOKIE = "em3_server";
 const SESSION_DAYS = 90;
@@ -50,6 +50,19 @@ export const userToken = (env: Env, user: Pick<User, "token">) => open(env.TOKEN
 export async function callAs<T>(env: Env, user: User, wsfunction: string, params: Parameters<typeof moodleCall>[3] = {}): Promise<T> {
 	try {
 		return await moodleCall<T>(user.site, await userToken(env, user), wsfunction, params);
+	} catch (err) {
+		if (err instanceof MoodleError && err.isAuthError) {
+			await env.DB.prepare("UPDATE users SET token_ok = 0, updated_at = ? WHERE id = ?").bind(now(), user.id).run();
+			user.token_ok = 0;
+		}
+		throw err;
+	}
+}
+
+/** Batch-calls Moodle as this user via tool_mobile_call_external_functions. */
+export async function callManyAs<T>(env: Env, user: User, requests: Parameters<typeof moodleCallMany>[2]): Promise<(T | null)[]> {
+	try {
+		return await moodleCallMany<T>(user.site, await userToken(env, user), requests);
 	} catch (err) {
 		if (err instanceof MoodleError && err.isAuthError) {
 			await env.DB.prepare("UPDATE users SET token_ok = 0, updated_at = ? WHERE id = ?").bind(now(), user.id).run();

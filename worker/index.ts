@@ -5,15 +5,20 @@ import { open, seal } from "./crypto";
 import type { Env } from "./env";
 import { routes as gradingRoutes, runReleases } from "./grading";
 import { assertSameOrigin, HttpError, json, type Route } from "./http";
+import { handleMcp } from "./mcp";
+import { routes as mcpTokenRoutes } from "./mcp/auth";
+import { handleMcpFileDownload } from "./mcp/files";
 import { routes as notifyRoutes, runReminders } from "./notify";
 import { routes as nycuRoutes } from "./nycu";
 import { routes as prefsRoutes } from "./prefs";
 
-const ROUTES: Route[] = [...authRoutes, ...prefsRoutes, ...nycuRoutes, ...notifyRoutes, ...gradingRoutes];
+const ROUTES: Route[] = [...authRoutes, ...prefsRoutes, ...nycuRoutes, ...notifyRoutes, ...gradingRoutes, ...mcpTokenRoutes];
 
 async function handleApi(req: Request, env: Env, exec: ExecutionContext, url: URL): Promise<Response> {
 	try {
 		assertSameOrigin(req, url, env);
+		if (url.pathname === "/api/mcp") return await handleMcp(req, env, exec, url);
+		if (url.pathname.startsWith("/api/mcp/files/")) return await handleMcpFileDownload(req, env, url);
 		for (const r of ROUTES) {
 			const m = r.method === req.method ? r.path.exec(url.pathname) : null;
 			if (m) return await r.handler({ req, env, url, params: m.groups ?? {}, waitUntil: p => exec.waitUntil(p) });
@@ -47,6 +52,7 @@ export default {
 	async fetch(req, env, exec) {
 		if (req.url === CRON_URL && req.method === "POST") return handleCron(req, env);
 		const url = new URL(req.url);
+		if (url.pathname.startsWith("/.well-known/oauth-") || url.pathname === "/.well-known/openid-configuration") return json({ error: "not found" }, 404);
 		if (url.pathname.startsWith("/api/")) return handleApi(req, env, exec, url);
 		return env.ASSETS.fetch(req);
 	},

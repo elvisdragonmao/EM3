@@ -44,3 +44,16 @@ export interface SiteInfo {
 	fullname: string;
 	lang?: string;
 }
+
+interface BatchResult {
+	responses: { error: boolean; data?: string; exception?: string }[];
+}
+
+/** Runs several read-only WS calls in one HTTP round trip through tool_mobile_call_external_functions. */
+export async function moodleCallMany<T>(site: string, token: string, requests: { fn: string; args: WsParams }[]): Promise<(T | null)[]> {
+	if (!requests.length) return [];
+	const res = await moodleCall<BatchResult>(site, token, "tool_mobile_call_external_functions", {
+		requests: requests.map(r => ({ function: r.fn, arguments: JSON.stringify(r.args), settingfilter: 1, settingfileurl: 1 }))
+	});
+	return res.responses.map(r => (r.error || !r.data ? null : (JSON.parse(r.data) as T)));
+}

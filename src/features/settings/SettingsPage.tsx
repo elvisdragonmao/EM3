@@ -16,6 +16,7 @@ import { NotificationSettings } from "@/features/notify/NotificationSettings";
 import { t as st } from "@/features/server/messages";
 import { ServerOnly } from "@/features/server/ServerOnly";
 import { VersionSettings } from "@/features/server/VersionSettings";
+import { McpSettings } from "./McpSettings";
 import { t } from "./messages";
 import { ALL_THEMES, type ThemeInfo } from "./themes";
 
@@ -100,6 +101,12 @@ export function SettingsPage() {
 			<Section id="settings-notifications" title={t("notifications")} desc={t("notificationsDesc")}>
 				<ServerOnly>
 					<NotificationSettings />
+				</ServerOnly>
+			</Section>
+
+			<Section id="settings-mcp" title={t("mcp")} desc={t("mcpDesc")}>
+				<ServerOnly>
+					<McpSettings />
 				</ServerOnly>
 			</Section>
 
