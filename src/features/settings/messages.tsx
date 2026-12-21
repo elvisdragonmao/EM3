@@ -91,7 +91,7 @@ export const t = defineMessages({
 		mcpRevokeConfirm: (name: string) => `確定要撤銷權杖「${name}」嗎？撤銷後使用此權杖的裝置將立刻無法連線，且無法復原。`,
 		mcpExpiry: "有效期限",
 		mcpExpiryDays: (days: number) => `${days} 天`,
-		mcpAutoRenew: "使用時自動延長（僅讀取）",
+		mcpAutoRenew: "使用時自動延長（僅讀取，最長 1 年）",
 		mcpAutoRenewBadge: "自動延長"
 	},
 	en: {
@@ -183,7 +183,7 @@ export const t = defineMessages({
 		mcpRevokeConfirm: (name: string) => `Revoke token "${name}"? Devices using it will lose access immediately. This cannot be undone.`,
 		mcpExpiry: "Expiration",
 		mcpExpiryDays: (days: number) => `${days} days`,
-		mcpAutoRenew: "Auto-renew on use (read-only)",
+		mcpAutoRenew: "Auto-renew on use (read-only, up to 1 year)",
 		mcpAutoRenewBadge: "Auto-renew"
 	},
 	ja: {
@@ -275,7 +275,7 @@ export const t = defineMessages({
 		mcpRevokeConfirm: (name: string) => `トークン「${name}」を取り消しますか？この操作は元に戻せません。`,
 		mcpExpiry: "有効期限",
 		mcpExpiryDays: (days: number) => `${days} 日`,
-		mcpAutoRenew: "使用時に自動延長（読み取り専用）",
+		mcpAutoRenew: "使用時に自動延長（読み取り専用・最大 1 年）",
 		mcpAutoRenewBadge: "自動延長"
 	},
 	emoji: {

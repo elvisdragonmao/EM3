@@ -10,6 +10,7 @@ const READ_DEFAULT_DAYS = 90;
 const SUBMIT_DEFAULT_DAYS = 7;
 const SUBMIT_MAX_DAYS = 30;
 const MAX_EXPIRY_DAYS = 365;
+const MAX_AUTO_RENEW_TOTAL_DAYS = 365;
 const LAST_USED_THROTTLE_MS = 60_000;
 
 export interface McpTokenRecord {
@@ -43,6 +44,7 @@ interface AuthRow extends User {
 	ttl_days: number;
 	last_used_at: number | null;
 	expires_at: number;
+	created_at: number;
 }
 
 export interface McpAuth {
@@ -78,7 +80,7 @@ export async function authenticateMcp(req: Request, env: Env, waitUntil: (p: Pro
 	const now = Date.now();
 	const hash = await sha256Hex(raw);
 	const row = await env.DB.prepare(
-		`SELECT t.id AS token_id, t.can_submit, t.auto_renew, t.ttl_days, t.last_used_at, t.expires_at,
+		`SELECT t.id AS token_id, t.can_submit, t.auto_renew, t.ttl_days, t.last_used_at, t.expires_at, t.created_at,
 		        u.id, u.site, u.moodle_userid, u.fullname, u.token, u.token_ok, u.locale
 		 FROM mcp_tokens t
 		 JOIN users u ON u.id = t.user_id
@@ -90,14 +92,12 @@ export async function authenticateMcp(req: Request, env: Env, waitUntil: (p: Pro
 
 	const shouldTouch = !row.last_used_at || now - row.last_used_at > LAST_USED_THROTTLE_MS;
 	const ttlMs = Math.max(1, Math.min(row.ttl_days || READ_DEFAULT_DAYS, MAX_EXPIRY_DAYS)) * 86400_000;
-	const shouldRenew = !!row.auto_renew && !row.can_submit && row.expires_at - now < ttlMs / 2;
+	const hardCap = row.created_at + MAX_AUTO_RENEW_TOTAL_DAYS * 86400_000;
+	const nextExpiresAt = Math.min(now + ttlMs, hardCap);
+	const shouldRenew = !!row.auto_renew && !row.can_submit && row.expires_at - now < ttlMs / 2 && nextExpiresAt > row.expires_at;
 
 	if (shouldRenew) {
-		waitUntil(
-			env.DB.prepare("UPDATE mcp_tokens SET last_used_at = ?, expires_at = ? WHERE id = ?")
-				.bind(now, now + ttlMs, row.token_id)
-				.run()
-		);
+		waitUntil(env.DB.prepare("UPDATE mcp_tokens SET last_used_at = ?, expires_at = ? WHERE id = ?").bind(now, nextExpiresAt, row.token_id).run());
 	} else if (shouldTouch) {
 		waitUntil(env.DB.prepare("UPDATE mcp_tokens SET last_used_at = ? WHERE id = ?").bind(now, row.token_id).run());
 	}

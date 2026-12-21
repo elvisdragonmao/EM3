@@ -617,4 +617,19 @@ test("autoRenew is rejected for submit tokens and slides expiration on read toke
 	);
 	const submitRow = db.prepare("SELECT expires_at FROM mcp_tokens WHERE id = ?").get(record.id) as { expires_at: number };
 	assert.equal(submitRow.expires_at, soon);
+
+	// Hard cap: even with auto_renew=1, expiration cannot pass created_at + 365 days.
+	const oldCreated = Date.now() - 350 * 86400_000;
+	db.prepare("UPDATE mcp_tokens SET can_submit = 0, auto_renew = 1, ttl_days = 90, created_at = ?, expires_at = ? WHERE id = ?").run(oldCreated, soon, record.id);
+	await worker.fetch(
+		new Request(`${ORIGIN}/api/mcp`, {
+			method: "POST",
+			headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+			body: JSON.stringify({ jsonrpc: "2.0", id: 203, method: "ping" })
+		}),
+		env,
+		execCtx()
+	);
+	const cappedRow = db.prepare("SELECT expires_at FROM mcp_tokens WHERE id = ?").get(record.id) as { expires_at: number };
+	assert.equal(cappedRow.expires_at, oldCreated + 365 * 86400_000);
 });
