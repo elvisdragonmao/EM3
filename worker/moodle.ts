@@ -22,9 +22,20 @@ export async function moodleCall<T>(site: string, token: string, wsfunction: str
 	const start = Date.now();
 	let res: Response;
 	try {
-		res = await fetch(`${site}/webservice/rest/server.php?wsfunction=${wsfunction}`, { method: "POST", body });
+		res = await fetch(`${site}/webservice/rest/server.php?wsfunction=${wsfunction}`, {
+			method: "POST",
+			body,
+			signal: /^(core_calendar_get_action_events_by_timesort|core_enrol_get_users_courses|mod_assign_get_assignments|mod_quiz_get_quizzes_by_courses)$/.test(wsfunction)
+				? AbortSignal.timeout(15000)
+				: undefined
+		});
 	} catch (err) {
-		console.error("Moodle request failed", { site, wsfunction, elapsedMs: Date.now() - start, status: "network" });
+		console.error("Moodle request failed", {
+			site,
+			wsfunction,
+			elapsedMs: Date.now() - start,
+			status: err instanceof Error && err.message.includes("Too many subrequests") ? "subrequest_limit" : err instanceof Error && err.name === "TimeoutError" ? "timeout" : "network"
+		});
 		throw err;
 	}
 	if (!res.ok) {

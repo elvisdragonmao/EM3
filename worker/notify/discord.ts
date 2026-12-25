@@ -41,6 +41,7 @@ export async function sendDiscord(url: string, embeds: Embed[], retried = false)
 	try {
 		res = await fetch(`${url}?wait=true`, {
 			method: "POST",
+			signal: AbortSignal.timeout(10000),
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({ username: "EM3", embeds: embeds.slice(0, 10), allowed_mentions: { parse: [] } })
 		});

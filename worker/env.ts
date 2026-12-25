@@ -1,4 +1,10 @@
+export interface ReminderBatch {
+	slot: number;
+	ids: number[];
+}
+
 export interface Env {
+	REMINDERS: Queue<ReminderBatch>;
 	ASSETS: Fetcher;
 	SELF: Fetcher;
 	DB: D1Database;

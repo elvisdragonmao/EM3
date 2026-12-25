@@ -171,7 +171,9 @@ pnpm format       # Prettier
 pnpm run deploy   # 部署到 Cloudflare（需要 wrangler 登入）
 ```
 
-技術：React 19、Vite、TypeScript、Tailwind CSS 4、daisyUI 5、TanStack Query、TanStack Router（hash history）、Zustand、motion、Phosphor Icons；伺服器版用 Cloudflare Workers、D1 與 Cron Triggers。
+技術：React 19、Vite、TypeScript、Tailwind CSS 4、daisyUI 5、TanStack Query、TanStack Router（hash history）、Zustand、motion、Phosphor Icons；伺服器版用 Cloudflare Workers、D1、Queues 與 Cron Triggers。
+
+首次部署時，先在目標帳號執行 `pnpm exec wrangler queues create em3-reminders`。部署用的 Cloudflare API token 需要 Workers、D1 和 Queues 編輯權限。既有環境沿用原本的 Queue。
 
 支援的 Moodle 站台會讓 `login/token.php`、`webservice/rest/server.php`、`webservice/upload.php`、`webservice/pluginfile.php` 回應 `Access-Control-Allow-Origin: *`，所以本機版的 `dist/` 可以放在任何靜態主機上，不需要 proxy。伺服器版的 Worker 在 `worker/`，開發方式見 `AGENTS.md`，設計見 [DESIGN.md](DESIGN.md#伺服器版)。
 

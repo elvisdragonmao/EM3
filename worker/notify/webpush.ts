@@ -114,7 +114,7 @@ export async function sendPush(vapid: Vapid, sub: PushSubscriptionKeys, payload:
 	// A newer message with the same topic replaces an undelivered older one.
 	if (opts.topic) headers.topic = opts.topic.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
 	try {
-		const res = await fetch(sub.endpoint, { method: "POST", headers, body });
+		const res = await fetch(sub.endpoint, { method: "POST", signal: AbortSignal.timeout(10000), headers, body });
 		return { ok: res.ok, status: res.status, gone: res.status === 404 || res.status === 410 };
 	} catch {
 		return { ok: false, status: 0, gone: false };

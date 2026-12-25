@@ -16,6 +16,10 @@
 	"d1_databases": [{ "binding": "DB", "database_name": "em3", "database_id": "0a8408de-e98b-470d-bd87-0834df81a456", "migrations_dir": "migrations" }],
 	// Reminders and scheduled grade releases.
 	"triggers": { "crons": ["*/5 * * * *", "*/15 * * * *"] },
+	"queues": {
+		"producers": [{ "binding": "REMINDERS", "queue": "em3-reminders" }],
+		"consumers": [{ "queue": "em3-reminders", "max_batch_size": 1, "max_batch_timeout": 1, "max_concurrency": 6, "max_retries": 1, "retry_delay": 45 }]
+	},
 	"observability": { "enabled": true },
 	"routes": [{ "pattern": "e3.emtech.cc", "custom_domain": true }],
 	"workers_dev": false,

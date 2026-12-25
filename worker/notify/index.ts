@@ -1,7 +1,7 @@
 import { DEFAULT_LEADS, MAX_LEADS, validLead } from "../../src/features/notify/leads";
 import { callAs, requireUser, type User } from "../auth";
 import { open, seal } from "../crypto";
-import type { Env } from "../env";
+import type { Env, ReminderBatch } from "../env";
 import { HttpError, json, readJson, route, type Route } from "../http";
 import { type Activity, activityUrl, fetchActivities, planActivities } from "./activities";
 import { type DiscordResult, type Embed, isDiscordWebhook, sendDiscord, webhookHint } from "./discord";
@@ -11,9 +11,9 @@ import { isPushEndpoint, type PushResult, pushService, sendPush, type Vapid } fr
 
 // Deadline and grading reminders over Web Push and Discord (DESIGN.md, 伺服器版).
 
-/** Users checked per cron run, and how many at once; the rest wait for the next run (oldest first). */
-const USERS_PER_RUN = 40;
-const CONCURRENCY = 6;
+const BATCH_SIZE = 5;
+const INTERVAL = 300_000;
+const LEASE = 240_000;
 /** Reminders per user per run; more stay unsent and go out on the next check. */
 const SENDS_PER_USER = 5;
 const KEEP_SENT_MS = 30 * 86400_000;
@@ -201,7 +201,9 @@ function embedFor(r: Reminder, text: ReminderText, locale: string, nowSec: numbe
 	};
 }
 
-interface DueUser extends User, SettingsRow {}
+interface DueUser extends User, SettingsRow {
+	course_cache: string | null;
+}
 
 async function deadlinePlan(env: Env, user: DueUser, nowSec: number) {
 	const leads = reminderLeads(parseLeads(user.lead_hours), !!user.hourly_last_day);
@@ -259,9 +261,9 @@ function activityNotice(env: Env, user: DueUser, activity: Activity, at: number)
 	};
 }
 
-async function deliver(env: Env, user: DueUser, notices: Notice[]) {
+async function deliver(env: Env, user: DueUser, notices: Notice[], subs: SubscriptionRow[]) {
 	if (!notices.length) return [];
-	const [subs, webhook] = await Promise.all([subscriptions(env, user.id), discordUrl(env, user.discord_webhook)]);
+	const webhook = await discordUrl(env, user.discord_webhook);
 	const [push, discord] = await Promise.all([
 		Promise.all(notices.map(n => pushAll(env, subs, n.payload, n.options))),
 		webhook
@@ -282,19 +284,22 @@ async function deliver(env: Env, user: DueUser, notices: Notice[]) {
 async function activityPlan(env: Env, user: DueUser, at: number) {
 	if (!user.new_activities) return null;
 	const previous = user.activity_snapshot ? (JSON.parse(user.activity_snapshot) as number[]) : null;
-	return planActivities(await fetchActivities(env, user, at), previous, at);
+	return planActivities(await fetchActivities(env, user, at, user.course_cache), previous, at);
 }
 
-async function remindUser(env: Env, user: DueUser) {
+async function remindUser(env: Env, user: DueUser, budget: number) {
 	const at = Math.floor(now() / 1000);
 	const [deadlines, activities] = await Promise.allSettled([deadlinePlan(env, user, at), activityPlan(env, user, at)]);
-	for (const result of [deadlines, activities]) {
-		if (result.status === "rejected") console.error("reminders", result.reason instanceof Error ? result.reason.message : result.reason);
-	}
+	if (activities.status === "rejected" && user.course_cache) await env.DB.prepare("UPDATE notify_settings SET course_cache=NULL WHERE user_id=?").bind(user.id).run();
+	// Allow four Moodle calls plus Discord (including its one retry).
+	const subs = await subscriptions(env, user.id);
+	const available = budget - 4 - (user.discord_webhook ? 2 : 0);
+	const limit = subs.length ? Math.min(SENDS_PER_USER, Math.floor(available / subs.length)) : SENDS_PER_USER;
+	if (!limit) throw new Error("push fanout exceeds budget");
 	const newPlan = activities.status === "fulfilled" ? activities.value : null;
-	const newItems = newPlan?.send.slice(0, SENDS_PER_USER) ?? [];
-	const deadlineItems = deadlines.status === "fulfilled" ? deadlines.value.send.slice(0, SENDS_PER_USER - newItems.length) : [];
-	const done = await deliver(env, user, [...newItems.map(a => activityNotice(env, user, a, at)), ...deadlineItems.map(r => deadlineNotice(env, user, r, at))]);
+	const newItems = newPlan?.send.slice(0, limit) ?? [];
+	const deadlineItems = deadlines.status === "fulfilled" ? deadlines.value.send.slice(0, limit - newItems.length) : [];
+	const done = await deliver(env, user, [...newItems.map(a => activityNotice(env, user, a, at)), ...deadlineItems.map(r => deadlineNotice(env, user, r, at))], subs);
 
 	if (newPlan) {
 		newItems.forEach((a, i) => {
@@ -313,47 +318,87 @@ async function remindUser(env: Env, user: DueUser) {
 			await env.DB.prepare("INSERT OR IGNORE INTO sent_notifications (user_id, key, sent_at) SELECT ?, value, ? FROM json_each(?)").bind(user.id, now(), JSON.stringify(keys)).run();
 		}
 	}
+	// Commit successful channels first so a partial failure can be retried safely.
+	return deadlines.status === "fulfilled" && activities.status === "fulfilled" && done.every(Boolean);
 }
 
-async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>) {
-	let next = 0;
-	await Promise.all(
-		Array.from({ length: Math.min(size, items.length) }, async () => {
-			while (next < items.length) {
-				const item = items[next++];
-				await fn(item).catch(err => console.error("reminders", err instanceof Error ? err.message : err));
-			}
-		})
-	);
-}
+const eligible = `(n.enabled = 1 OR n.new_activities = 1) AND users.token_ok = 1
+	AND (n.discord_webhook IS NOT NULL OR EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.user_id = n.user_id))`;
 
-/** Called by the cron every five minutes. */
+/** Queue only identifiers. A separate queue invocation owns each external request budget. */
 export async function runReminders(env: Env) {
-	const t = now();
+	const slot = Math.floor(now() / INTERVAL) * INTERVAL;
 	await env.DB.prepare("DELETE FROM sent_notifications WHERE sent_at < ?")
-		.bind(t - KEEP_SENT_MS)
+		.bind(now() - KEEP_SENT_MS)
 		.run();
-	// Only users with somewhere to send to; checked within the last four minutes means this run already saw them.
-	const { results: users } = await env.DB.prepare(
-		`SELECT users.*, n.lead_hours, n.hourly_last_day, n.deadlines, n.grading, n.discord_webhook, n.enabled, n.new_activities, n.activity_snapshot
-		 FROM notify_settings n JOIN users ON users.id = n.user_id
-		 WHERE (n.enabled = 1 OR n.new_activities = 1) AND users.token_ok = 1 AND n.checked_at < ?
-		   AND (n.discord_webhook IS NOT NULL OR EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.user_id = n.user_id))
-		 ORDER BY n.checked_at LIMIT ?`
+	const { results } = await env.DB.prepare(
+		`SELECT n.user_id, (SELECT count(*) FROM push_subscriptions p WHERE p.user_id=n.user_id) devices
+		 FROM notify_settings n JOIN users ON users.id=n.user_id
+		 WHERE ${eligible} AND n.checked_at < ? ORDER BY n.checked_at, n.user_id LIMIT 2000`
 	)
-		.bind(t - 4 * 60_000, USERS_PER_RUN)
-		.all<DueUser>();
-	if (!users.length) return;
-	// Marked first, so a user whose check keeps failing doesn't hold the front of the queue.
-	const claimed = await env.DB.prepare("UPDATE notify_settings SET checked_at = ? WHERE user_id IN (SELECT value FROM json_each(?)) AND checked_at < ? RETURNING user_id")
-		.bind(t, JSON.stringify(users.map(u => u.id)), t - 4 * 60_000)
+		.bind(slot)
+		.all<{ user_id: number; devices: number }>();
+	const groups: number[][] = [];
+	for (const row of results) {
+		// Accounts with many devices get an entire invocation.
+		if (row.devices > 3) groups.push([row.user_id], []);
+		else {
+			if (!groups.length || groups.at(-1)!.length === BATCH_SIZE) groups.push([]);
+			groups.at(-1)!.push(row.user_id);
+		}
+	}
+	const messages = groups
+		.filter(ids => ids.length)
+		.map((ids, i) => ({
+			body: { slot, ids },
+			delaySeconds: Math.floor((i * Math.min(120, groups.length * 2)) / groups.length)
+		}));
+	for (let i = 0; i < messages.length; i += 100) await env.REMINDERS.sendBatch(messages.slice(i, i + 100));
+	console.log("reminder dispatch", { slot, users: results.length, batches: messages.length });
+}
+
+export async function processReminders(env: Env, batch: ReminderBatch) {
+	const { slot, ids } = batch;
+	if (!Number.isSafeInteger(slot) || slot % INTERVAL || slot > now() || now() >= slot + INTERVAL || !Array.isArray(ids) || !ids.length || ids.length > BATCH_SIZE || !ids.every(Number.isSafeInteger))
+		return true;
+	const until = now() + LEASE;
+	const claimed = await env.DB.prepare(
+		`UPDATE notify_settings SET lease_until=? WHERE user_id IN (SELECT value FROM json_each(?))
+		AND checked_at < ? AND lease_until <= ? RETURNING user_id`
+	)
+		.bind(until, JSON.stringify(ids), slot, now())
 		.all<{ user_id: number }>();
-	const ids = new Set(claimed.results.map(r => r.user_id));
-	await pool(
-		users.filter(u => ids.has(u.id)),
-		CONCURRENCY,
-		u => remindUser(env, u)
-	);
+	if (!claimed.results.length) return true;
+	const { results: users } = await env.DB.prepare(
+		`SELECT users.*, n.lead_hours, n.hourly_last_day, n.deadlines, n.grading, n.discord_webhook, n.enabled, n.new_activities, n.activity_snapshot,n.course_cache
+		 FROM notify_settings n JOIN users ON users.id = n.user_id
+		 WHERE n.user_id IN (SELECT value FROM json_each(?)) AND ${eligible}`
+	)
+		.bind(JSON.stringify(claimed.results.map(r => r.user_id)))
+		.all<DueUser>();
+	const completed: number[] = [];
+	// Bound Moodle concurrency even when the queue scales out.
+	for (let i = 0; i < users.length; i += 2) {
+		await Promise.all(
+			users.slice(i, i + 2).map(async user => {
+				try {
+					if (await remindUser(env, user, Math.floor(47 / users.length))) completed.push(user.id);
+				} catch (err) {
+					console.error("reminder check failed", { kind: err instanceof Error ? err.name : "unknown" });
+				}
+			})
+		);
+	}
+	await env.DB.prepare(
+		`UPDATE notify_settings SET lease_until=0,
+		checked_at=CASE WHEN user_id IN (SELECT value FROM json_each(?)) THEN ? ELSE checked_at END
+		WHERE lease_until=? AND user_id IN (SELECT value FROM json_each(?))`
+	)
+		.bind(JSON.stringify(completed), slot, until, JSON.stringify(claimed.results.map(r => r.user_id)))
+		.run();
+	const failed = users.length - completed.length;
+	console.log("reminder batch", { slot, completed: completed.length, failed });
+	return !failed;
 }
 
 interface PushBody {

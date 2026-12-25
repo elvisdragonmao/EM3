@@ -1,5 +1,6 @@
 import type { Assignment, AssignmentsResponse, EnrolledCourse } from "../../src/lib/moodle/types";
 import { callAs, type User } from "../auth";
+import { open, seal } from "../crypto";
 import type { Env } from "../env";
 
 export interface Activity {
@@ -20,9 +21,29 @@ interface MoodleQuiz {
 	visible?: boolean | number;
 }
 
-export async function fetchActivities(env: Env, user: User, at: number): Promise<Activity[]> {
+type Course = Activity["course"];
+
+// Keep only the fields needed to label notices. Never share enrolments across accounts.
+async function activeCourses(env: Env, user: User, at: number, cache?: string | null): Promise<Course[]> {
+	if (cache) {
+		try {
+			const entry = JSON.parse(await open(env.TOKEN_KEY, cache));
+			if (entry.user === user.id && entry.expires > at) return entry.courses;
+		} catch {
+			/* Refresh an unreadable cache. */
+		}
+	}
 	const enrolled = await callAs<EnrolledCourse[]>(env, user, "core_enrol_get_users_courses", { userid: user.moodle_userid, returnusercount: 0 });
-	const courses = new Map(enrolled.filter(c => c.visible && c.startdate <= at && (!c.enddate || c.enddate > at)).map(c => [c.id, { id: c.id, fullname: c.fullname }]));
+	const courses = enrolled.filter(c => c.visible && c.startdate <= at && (!c.enddate || c.enddate > at)).map(c => ({ id: c.id, fullname: c.fullname }));
+	if (cache !== undefined) {
+		const value = await seal(env.TOKEN_KEY, JSON.stringify({ user: user.id, expires: at + 1800, courses }));
+		await env.DB.prepare("UPDATE notify_settings SET course_cache=? WHERE user_id=? AND new_activities=1").bind(value, user.id).run();
+	}
+	return courses;
+}
+
+export async function fetchActivities(env: Env, user: User, at: number, cache?: string | null): Promise<Activity[]> {
+	const courses = new Map((await activeCourses(env, user, at, cache)).map(c => [c.id, c]));
 	if (!courses.size) return [];
 	const params = { courseids: [...courses.keys()] };
 	const [assign, quiz] = await Promise.all([
