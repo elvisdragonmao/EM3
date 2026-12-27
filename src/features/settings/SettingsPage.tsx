@@ -1,13 +1,14 @@
 import { trackAction } from "@/analytics";
 import { idbPersister, queryClient } from "@/app/queryClient";
 import { useSession } from "@/features/auth/session";
-import { useSiteInfo } from "@/features/courses/api";
+import { siteInfoQuery } from "@/features/courses/api";
 import { type CalendarSpan, exportPrefs, importPrefs, type Prefs, prefsData, usePrefs } from "@/features/preferences/store";
 import { tc } from "@/i18n/common";
 import { isIos, isStandalone, useInstallPrompt } from "@/shared/pwa/install";
-import { Avatar } from "@/shared/ui/Avatar";
+import { AccountCard } from "./AccountCard";
 import { PageTitle } from "@/shared/ui/States";
-import { ArrowsClockwiseIcon, CheckIcon, DesktopIcon, DeviceMobileIcon, DownloadSimpleIcon, ExportIcon, SignOutIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, CheckIcon, DesktopIcon, DeviceMobileIcon, DownloadSimpleIcon, ExportIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { type ReactNode, useRef, useState } from "react";
@@ -34,10 +35,10 @@ function Section({ id, title, desc, children }: { id: string; title: string; des
 }
 
 export function SettingsPage() {
-	const { data: me } = useSiteInfo();
+	// Pick up profile edits on Moodle without waiting for the normal one-hour cache.
+	const { data: me } = useQuery({ ...siteInfoQuery, refetchOnMount: "always" });
 	const prefs = usePrefs();
 	const signOut = useSession(s => s.signOut);
-	const baseUrl = useSession(s => s.baseUrl);
 	const navigate = useNavigate();
 	const fileInput = useRef<HTMLInputElement>(null);
 	const [msg, setMsg] = useState<string | null>(null);
@@ -77,20 +78,7 @@ export function SettingsPage() {
 			<PageTitle title={t("title")} subtitle={t("subtitle")} />
 
 			<Section id="settings-account" title={t("account")} desc={t("accountDesc")}>
-				<div className="card-quiet flex flex-wrap items-center gap-4 p-4">
-					{me && <Avatar me={me} size={48} />}
-					<div className="min-w-0 grow">
-						<p className="font-semibold">{me?.firstname}</p>
-						<p className="text-sm text-base-content/65">
-							{me?.lastname} · {me?.username}
-						</p>
-						<p className="truncate text-xs text-base-content/65">{baseUrl}</p>
-					</div>
-					<button className="btn btn-sm" onClick={logout}>
-						<SignOutIcon size={16} />
-						{t("signOut")}
-					</button>
-				</div>
+				<AccountCard me={me} logout={logout} />
 			</Section>
 
 			<Section id="settings-version" title={st("section")} desc={st("sectionDesc")}>

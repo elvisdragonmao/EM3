@@ -18,10 +18,12 @@ export function fileUrl(url: string, opts: { download?: boolean } = {}): string 
 		return url;
 	}
 	if (u.origin !== base.origin) return url;
-	const pluginPath = `${rootPath}/pluginfile.php/`;
-	const webservicePluginPath = `${rootPath}/webservice/pluginfile.php/`;
-	if (u.pathname.startsWith(pluginPath)) u.pathname = `${rootPath}/webservice${u.pathname.slice(rootPath.length)}`;
-	if (u.pathname.startsWith(webservicePluginPath)) {
+	const pluginPath = `${rootPath}/pluginfile.php`;
+	const webservicePluginPath = `${rootPath}/webservice/pluginfile.php`;
+	// Sites with slash arguments disabled put the file path in the query string.
+	const matches = (path: string) => u.pathname.startsWith(path + "/") || (u.pathname === path && u.searchParams.has("file"));
+	if (matches(pluginPath)) u.pathname = `${rootPath}/webservice${u.pathname.slice(rootPath.length)}`;
+	if (matches(webservicePluginPath)) {
 		const token = getToken();
 		if (token) u.searchParams.set("token", token);
 		if (opts.download) u.searchParams.set("forcedownload", "1");
