@@ -55,9 +55,12 @@ test("photo updates use a fresh draft for the token owner and reject failed or s
 	let success = true;
 	let calls = 0;
 	let switchAccount = false;
+	let uploadTimesOut = false;
 	const file = new File(["photo"], "profile.jpg", { type: "image/jpeg" });
 	class Upload {
 		upload = {};
+		timeout = 0;
+		ontimeout = () => {};
 		status = 200;
 		responseText = "";
 		onload = () => {};
@@ -66,6 +69,8 @@ test("photo updates use a fresh draft for the token owner and reject failed or s
 			assert.equal(url, site + "/webservice/upload.php");
 		}
 		send(form: FormData) {
+			assert.ok(this.timeout > 0);
+			if (uploadTimesOut) return this.ontimeout();
 			assert.equal(form.get("token"), "first");
 			assert.equal(form.get("filearea"), "draft");
 			assert.equal(form.get("itemid"), "0");
@@ -82,6 +87,7 @@ test("photo updates use a fresh draft for the token owner and reject failed or s
 		else Reflect.deleteProperty(globalThis, "XMLHttpRequest");
 	});
 	t.mock.method(globalThis, "fetch", async (_input, init) => {
+		assert.ok(init.signal instanceof AbortSignal);
 		const body = new URLSearchParams(init.body);
 		assert.equal(body.get("wsfunction"), "core_user_update_picture");
 		assert.equal(body.get("draftitemid"), "23");
@@ -91,6 +97,10 @@ test("photo updates use a fresh draft for the token owner and reject failed or s
 		calls++;
 		return Response.json({ success, profileimageurl: "new-icon" });
 	});
+	uploadTimesOut = true;
+	await assert.rejects(updatePicture(file), { code: "network" });
+	assert.equal(calls, 0);
+	uploadTimesOut = false;
 	assert.equal(await updatePicture(file), "new-icon");
 	success = false;
 	await assert.rejects(updatePicture(file));

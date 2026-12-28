@@ -155,8 +155,9 @@ function PhotoDialog({ me, photo, onClose }: { me: SiteInfo; photo: File; onClos
 		try {
 			const url = await updatePicture(photo);
 			const queryKey = siteInfoQuery.queryKey;
-			await queryClient.cancelQueries({ queryKey });
-			queryClient.removeQueries({ queryKey: ["profilePicture", me.siteurl, me.userid] });
+			const profile = { queryKey: ["profilePicture", me.siteurl, me.userid] };
+			await Promise.all([queryClient.cancelQueries({ queryKey }), queryClient.cancelQueries(profile)]);
+			void queryClient.invalidateQueries(profile);
 			if (url) queryClient.setQueryData(queryKey, old => old && { ...old, userpictureurl: url });
 			else void queryClient.invalidateQueries({ queryKey });
 			dialog.current?.close("saved");

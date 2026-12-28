@@ -106,7 +106,7 @@ export interface UploadedFile {
  * Uploads files into a fresh draft area and returns its item id. Passing an
  * existing `itemid` appends to that draft area instead.
  */
-export async function uploadToDraft(files: File[], itemid = 0, onProgress?: (fraction: number) => void): Promise<number> {
+export async function uploadToDraft(files: File[], itemid = 0, onProgress?: (fraction: number) => void, timeoutMs = 0): Promise<number> {
 	if (!currentToken) throw new MoodleError(t("notLoggedIn"), "notloggedin");
 	const form = new FormData();
 	form.append("token", currentToken);
@@ -118,9 +118,11 @@ export async function uploadToDraft(files: File[], itemid = 0, onProgress?: (fra
 	const text = await new Promise<string>((resolve, reject) => {
 		const xhr = new XMLHttpRequest();
 		xhr.open("POST", moodleUrl(currentBaseUrl, "webservice/upload.php"));
+		xhr.timeout = timeoutMs;
 		xhr.upload.onprogress = e => e.lengthComputable && onProgress?.(e.loaded / e.total);
 		xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve(xhr.responseText) : reject(new MoodleError(t("uploadFailed", xhr.status), "http")));
 		xhr.onerror = () => reject(new MoodleError(t("uploadNetwork"), "network"));
+		xhr.ontimeout = xhr.onerror;
 		xhr.send(form);
 	});
 	const data = JSON.parse(text) as UploadedFile[] | { error: string; errorcode: string };

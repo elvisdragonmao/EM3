@@ -28,6 +28,7 @@ export async function profilePicture(userid: number, signal: AbortSignal) {
 }
 
 const UPDATE_PICTURE = "core_user_update_picture";
+const PHOTO_REQUEST_TIMEOUT_MS = 30_000;
 
 export function canUpdatePicture(me: Pick<SiteInfo, "uploadfiles" | "functions">) {
 	return me.uploadfiles !== 0 && (me.functions?.some(fn => fn.name === UPDATE_PICTURE) ?? true);
@@ -37,9 +38,9 @@ export function canUpdatePicture(me: Pick<SiteInfo, "uploadfiles" | "functions">
 export async function updatePicture(file: File) {
 	const token = getToken();
 	const site = getMoodleBaseUrl();
-	const draftitemid = Number(await uploadToDraft([file]));
+	const draftitemid = Number(await uploadToDraft([file], 0, undefined, PHOTO_REQUEST_TIMEOUT_MS));
 	if (!Number.isSafeInteger(draftitemid) || draftitemid <= 0 || token !== getToken() || site !== getMoodleBaseUrl()) throw new Error();
-	const result = await call<{ success: boolean; profileimageurl?: string }>(UPDATE_PICTURE, { draftitemid });
+	const result = await call<{ success: boolean; profileimageurl?: string }>(UPDATE_PICTURE, { draftitemid }, AbortSignal.timeout(PHOTO_REQUEST_TIMEOUT_MS));
 	if (!result.success || token !== getToken() || site !== getMoodleBaseUrl()) throw new Error();
 	return result.profileimageurl;
 }
