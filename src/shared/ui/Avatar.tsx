@@ -1,34 +1,33 @@
+import { avatarUrl, profilePicture } from "@/lib/moodle/avatar";
 import type { SiteInfo } from "@/lib/moodle/types";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-/**
- * E3 serves Gravatar URLs with `d=mm` (a grey silhouette). Asking for `d=404`
- * instead lets users without a Gravatar fall back to their initials.
- */
-function gravatar(url: string, px: number) {
-	try {
-		const u = new URL(url);
-		if (!/gravatar\.com$/.test(u.hostname)) return url;
-		u.searchParams.set("d", "404");
-		u.searchParams.set("s", String(px * 2));
-		return u.toString();
-	} catch {
-		return url;
-	}
+/** Leave alt empty when the name is shown next to the picture (WCAG 1.1.1). */
+export function Avatar({ me, size = 32, alt = "" }: { me: SiteInfo; size?: number; alt?: string }) {
+	const src = avatarUrl(me.userpictureurl, size);
+	return <Picture key={src} me={me} size={size} alt={alt} src={src} />;
 }
 
-/**
- * `alt` names the person; leave it out when their name is shown right next to
- * the picture, which then is decorative (WCAG 1.1.1).
- */
-export function Avatar({ me, size = 32, alt = "" }: { me: SiteInfo; size?: number; alt?: string }) {
-	const [failed, setFailed] = useState(false);
-	const src = me.userpictureurl ? gravatar(me.userpictureurl, size) : "";
+function Picture({ me, size, alt, src }: { me: SiteInfo; size: number; alt: string; src: string }) {
+	const [failed, setFailed] = useState<string[]>([]);
+	const fallback = !src || failed.includes(src);
+	const { data } = useQuery({
+		queryKey: ["profilePicture", me.siteurl, me.userid],
+		queryFn: ({ signal }) => profilePicture(me.userid, signal),
+		enabled: fallback,
+		retry: false,
+		staleTime: 10 * 60_000
+	});
+	const url = fallback ? avatarUrl(data, size) : src;
+	const show = url && !failed.includes(url);
 	return (
-		<div className={`avatar ${failed || !src ? "avatar-placeholder" : ""}`}>
-			<div className="rounded-full bg-base-300" style={{ width: size, height: size, fontSize: `${(size * 0.36) / 16}rem` }}>
-				{failed || !src ? <span {...(alt ? { role: "img", "aria-label": alt } : { "aria-hidden": true })}>{me.firstname.slice(-2)}</span> : <img src={src} alt={alt} onError={() => setFailed(true)} />}
-			</div>
-		</div>
+		<span className="avatar shrink-0 items-center justify-center overflow-hidden rounded-full bg-base-300" style={{ width: size, height: size, fontSize: `${(size * 0.36) / 16}rem` }}>
+			{show ? (
+				<img src={url} alt={alt} referrerPolicy="no-referrer" onError={() => setFailed(prev => [...prev, url])} />
+			) : (
+				<span {...(alt ? { role: "img", "aria-label": alt } : { "aria-hidden": true })}>{me.firstname.slice(-2)}</span>
+			)}
+		</span>
 	);
 }

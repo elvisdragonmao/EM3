@@ -11,6 +11,8 @@ export interface SiteInfo {
 	userid: number;
 	siteurl: string;
 	userpictureurl: string;
+	uploadfiles?: number;
+	functions?: { name: string }[];
 	release: string;
 	usermaxuploadfilesize: number;
 }
