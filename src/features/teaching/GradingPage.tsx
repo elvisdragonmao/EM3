@@ -248,7 +248,7 @@ export function GradingPage() {
 					{participants.isPending ? (
 						<Lines n={6} />
 					) : (
-						<ul className="card-quiet max-h-[70vh] divide-y divide-base-content/[0.06] overflow-y-auto">
+						<ul className="card-quiet relative max-h-[70vh] divide-y divide-base-content/[0.06] overflow-y-auto">
 							{people.map(p => {
 								const g = grades.data?.[p.id];
 								const graded = isGraded(p);
